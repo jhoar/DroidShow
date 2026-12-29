@@ -2,13 +2,13 @@ package desktopApp.policy
 
 object ViewerStatePolicy {
     fun shouldStartArchiveLoad(
-        requestedUri: String?,
-        currentUri: String?,
+        requestedArchive: String?,
+        currentArchive: String?,
         hasLoadedEntries: Boolean,
-        loadingUri: String?
+        loadingArchive: String?
     ): Boolean {
-        if (requestedUri.isNullOrBlank()) return false
-        return requestedUri != currentUri || (!hasLoadedEntries && loadingUri != requestedUri)
+        if (requestedArchive.isNullOrBlank()) return false
+        return requestedArchive != currentArchive || (!hasLoadedEntries && loadingArchive != requestedArchive)
     }
 
     fun initialIndexForLoad(resetPosition: Boolean, savedIndex: Int): Int {
@@ -16,16 +16,21 @@ object ViewerStatePolicy {
     }
 
     fun shouldStopPlaybackForNewArchive(
-        requestedUri: String?,
-        currentUri: String?,
+        requestedArchive: String?,
+        currentArchive: String?,
         isPlaying: Boolean
     ): Boolean {
         if (!isPlaying) return false
-        if (requestedUri.isNullOrBlank()) return false
-        return requestedUri != currentUri
+        if (requestedArchive.isNullOrBlank()) return false
+        return requestedArchive != currentArchive
     }
 
     fun clampIndex(index: Int, lastIndex: Int): Int {
         return index.coerceIn(0, lastIndex)
     }
+
+    fun clampIntervalSeconds(seconds: Int): Int = seconds.coerceIn(MIN_INTERVAL_SECONDS, MAX_INTERVAL_SECONDS)
+
+    const val MIN_INTERVAL_SECONDS: Int = 1
+    const val MAX_INTERVAL_SECONDS: Int = 30
 }

@@ -8,7 +8,7 @@ import java.nio.file.Path
 
 class SevenZArchiveReader(
     private val archivePath: Path
-) : DesktopArchiveReader {
+) : ArchiveReader {
 
     private data class SevenZEntryMetadata(
         val path: String,
@@ -42,7 +42,7 @@ class SevenZArchiveReader(
     private val imageEntries by lazy {
         metadataEntries
             .map {
-                DesktopArchiveEntryRef(
+                ArchiveEntryRef(
                     archivePath = archivePath,
                     entryPath = it.path,
                     compressedSize = -1L,
@@ -53,9 +53,9 @@ class SevenZArchiveReader(
             .sortedWith(compareBy(ArchiveEntrySupport.naturalPathComparator) { it.entryPath })
     }
 
-    override fun listImageEntries(): List<DesktopArchiveEntryRef> = imageEntries
+    override fun listImageEntries(): List<ArchiveEntryRef> = imageEntries
 
-    override fun openEntryStream(entry: DesktopArchiveEntryRef): InputStream {
+    override fun openEntryStream(entry: ArchiveEntryRef): InputStream {
         require(entry.archivePath == archivePath) {
             "Archive entry does not belong to this archive reader."
         }

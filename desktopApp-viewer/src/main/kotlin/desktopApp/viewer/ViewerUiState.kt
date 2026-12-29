@@ -1,7 +1,7 @@
 package desktopApp.viewer
 
 import androidx.compose.ui.graphics.ImageBitmap
-import desktopApp.archive.DesktopArchiveEntryRef
+import desktopApp.archive.ArchiveEntryRef
 import desktopApp.policy.ViewerDisplayMode
 
 data class ViewerUiState(
@@ -13,7 +13,7 @@ data class ViewerUiState(
     val displayMode: ViewerDisplayMode = ViewerDisplayMode.SEQUENTIAL,
     val currentIndex: Int = 0,
     val totalCount: Int = 0,
-    val currentEntry: DesktopArchiveEntryRef? = null,
+    val currentEntry: ArchiveEntryRef? = null,
     val bitmap: ImageBitmap? = null,
     val errorMessage: String? = null
 )

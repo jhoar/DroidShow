@@ -7,7 +7,7 @@ import java.nio.file.Path
 
 class RarArchiveReader(
     private val archivePath: Path
-) : DesktopArchiveReader {
+) : ArchiveReader {
 
     private val imageEntries by lazy {
         RarArchiveOpener.openForListing(archivePath.toFile()).use { archive ->
@@ -20,7 +20,7 @@ class RarArchiveReader(
                         if (!ArchiveEntrySupport.isImageEntry(name)) {
                             null
                         } else {
-                            DesktopArchiveEntryRef(
+                            ArchiveEntryRef(
                                 archivePath = archivePath,
                                 entryPath = name,
                                 compressedSize = header.fullPackSize,
@@ -34,9 +34,9 @@ class RarArchiveReader(
         }
     }
 
-    override fun listImageEntries(): List<DesktopArchiveEntryRef> = imageEntries
+    override fun listImageEntries(): List<ArchiveEntryRef> = imageEntries
 
-    override fun openEntryStream(entry: DesktopArchiveEntryRef): InputStream {
+    override fun openEntryStream(entry: ArchiveEntryRef): InputStream {
         require(entry.archivePath == archivePath) {
             "Archive entry does not belong to this archive reader."
         }

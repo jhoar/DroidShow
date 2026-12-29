@@ -2,8 +2,8 @@ package desktopApp.viewer
 
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asSkiaBitmap
-import desktopApp.archive.DesktopArchiveEntryRef
-import desktopApp.archive.DesktopArchiveReader
+import desktopApp.archive.ArchiveEntryRef
+import desktopApp.archive.ArchiveReader
 import desktopApp.policy.ViewerDisplayMode
 import java.io.ByteArrayInputStream
 import java.io.IOException
@@ -233,7 +233,7 @@ class ViewerViewModelTest {
 
     private fun createViewModel(
         persistence: ViewerPersistence = InMemoryPersistence(),
-        readerFactory: (String) -> DesktopArchiveReader = { FakeReader(entriesFor(it)) },
+        readerFactory: (String) -> ArchiveReader = { FakeReader(entriesFor(it)) },
         decoder: ArchiveImageDecoder = RecordingDecoder(),
         random: (Int) -> Int = { 0 }
     ): ViewerViewModel {
@@ -246,9 +246,9 @@ class ViewerViewModelTest {
         )
     }
 
-    private fun entriesFor(path: String): List<DesktopArchiveEntryRef> {
+    private fun entriesFor(path: String): List<ArchiveEntryRef> {
         return List(4) { idx ->
-            DesktopArchiveEntryRef(Path.of(path), "image_$idx.jpg", 0, 0, idx)
+            ArchiveEntryRef(Path.of(path), "image_$idx.jpg", 0, 0, idx)
         }
     }
 
@@ -275,21 +275,21 @@ class ViewerViewModelTest {
     }
 
     private class FakeReader(
-        private val entries: List<DesktopArchiveEntryRef>
-    ) : DesktopArchiveReader {
-        override fun listImageEntries(): List<DesktopArchiveEntryRef> = entries
+        private val entries: List<ArchiveEntryRef>
+    ) : ArchiveReader {
+        override fun listImageEntries(): List<ArchiveEntryRef> = entries
 
-        override fun openEntryStream(entry: DesktopArchiveEntryRef) = ByteArrayInputStream(byteArrayOf(entry.index.toByte()))
+        override fun openEntryStream(entry: ArchiveEntryRef) = ByteArrayInputStream(byteArrayOf(entry.index.toByte()))
 
         override fun close() = Unit
     }
 
     private class FailingOnSecondEntryReader(
-        private val entries: List<DesktopArchiveEntryRef>
-    ) : DesktopArchiveReader {
-        override fun listImageEntries(): List<DesktopArchiveEntryRef> = entries
+        private val entries: List<ArchiveEntryRef>
+    ) : ArchiveReader {
+        override fun listImageEntries(): List<ArchiveEntryRef> = entries
 
-        override fun openEntryStream(entry: DesktopArchiveEntryRef): ByteArrayInputStream {
+        override fun openEntryStream(entry: ArchiveEntryRef): ByteArrayInputStream {
             if (entry.index == 1) throw IOException("corrupt")
             return ByteArrayInputStream(byteArrayOf(entry.index.toByte()))
         }
@@ -298,25 +298,25 @@ class ViewerViewModelTest {
     }
 
     private class DelayedByPathReader(
-        private val entries: List<DesktopArchiveEntryRef>,
+        private val entries: List<ArchiveEntryRef>,
         private val listingDelayMs: Long
-    ) : DesktopArchiveReader {
-        override fun listImageEntries(): List<DesktopArchiveEntryRef> {
+    ) : ArchiveReader {
+        override fun listImageEntries(): List<ArchiveEntryRef> {
             if (listingDelayMs > 0) Thread.sleep(listingDelayMs)
             return entries
         }
 
-        override fun openEntryStream(entry: DesktopArchiveEntryRef) = ByteArrayInputStream(byteArrayOf(entry.index.toByte()))
+        override fun openEntryStream(entry: ArchiveEntryRef) = ByteArrayInputStream(byteArrayOf(entry.index.toByte()))
 
         override fun close() = Unit
     }
 
     private class MarkerStreamReader(
-        private val entries: List<DesktopArchiveEntryRef>
-    ) : DesktopArchiveReader {
-        override fun listImageEntries(): List<DesktopArchiveEntryRef> = entries
+        private val entries: List<ArchiveEntryRef>
+    ) : ArchiveReader {
+        override fun listImageEntries(): List<ArchiveEntryRef> = entries
 
-        override fun openEntryStream(entry: DesktopArchiveEntryRef): ByteArrayInputStream {
+        override fun openEntryStream(entry: ArchiveEntryRef): ByteArrayInputStream {
             return ByteArrayInputStream(byteArrayOf(entry.index.toByte()))
         }
 

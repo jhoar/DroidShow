@@ -8,7 +8,7 @@ import kotlin.collections.LinkedHashMap
 
 class ZipArchiveReader(
     private val archivePath: Path
-) : DesktopArchiveReader {
+) : ArchiveReader {
 
     private data class ZipEntryMetadata(
         val path: String,
@@ -46,7 +46,7 @@ class ZipArchiveReader(
     private val imageEntries by lazy {
         metadataEntries
             .map {
-                DesktopArchiveEntryRef(
+                ArchiveEntryRef(
                     archivePath = archivePath,
                     entryPath = it.path,
                     compressedSize = it.compressedSize,
@@ -59,9 +59,9 @@ class ZipArchiveReader(
 
     private var zipFile: ZipFile? = null
 
-    override fun listImageEntries(): List<DesktopArchiveEntryRef> = imageEntries
+    override fun listImageEntries(): List<ArchiveEntryRef> = imageEntries
 
-    override fun openEntryStream(entry: DesktopArchiveEntryRef): InputStream {
+    override fun openEntryStream(entry: ArchiveEntryRef): InputStream {
         require(entry.archivePath == archivePath) {
             "Archive entry does not belong to this archive reader."
         }

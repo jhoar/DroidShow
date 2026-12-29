@@ -25,13 +25,15 @@ import androidx.core.view.updatePadding
 import showlio.app.databinding.ActivityMainBinding
 import showlio.app.databinding.DialogSettingsBinding
 import showlio.app.ui.viewer.ViewerViewModel
+import desktopApp.policy.ViewerDisplayMode
+import desktopApp.policy.ViewerStatePolicy
 import kotlinx.coroutines.launch
 
 class MainActivity : AppCompatActivity() {
     private lateinit var binding: ActivityMainBinding
     private val viewerViewModel: ViewerViewModel by viewModels()
     private var slideshowIntervalSeconds: Int = DEFAULT_SLIDESHOW_INTERVAL_SECONDS
-    private var displayMode: ViewerUiState.DisplayMode = ViewerUiState.DisplayMode.SEQUENTIAL
+    private var displayMode: ViewerDisplayMode = ViewerDisplayMode.SEQUENTIAL
     private var autoplayOnLoad: Boolean = false
     private val archivePicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri ?: return@registerForActivityResult
@@ -204,31 +206,31 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun configureIntervalPicker(picker: NumberPicker, intervalSeconds: Int) {
-        picker.minValue = ViewerViewModel.MIN_INTERVAL_SECONDS
-        picker.maxValue = ViewerViewModel.MAX_INTERVAL_SECONDS
+        picker.minValue = ViewerStatePolicy.MIN_INTERVAL_SECONDS
+        picker.maxValue = ViewerStatePolicy.MAX_INTERVAL_SECONDS
         picker.descendantFocusability = NumberPicker.FOCUS_BLOCK_DESCENDANTS
         picker.value = intervalSeconds.coerceIn(
-            ViewerViewModel.MIN_INTERVAL_SECONDS,
-            ViewerViewModel.MAX_INTERVAL_SECONDS
+            ViewerStatePolicy.MIN_INTERVAL_SECONDS,
+            ViewerStatePolicy.MAX_INTERVAL_SECONDS
         )
     }
 
     private fun checkedIdForMode(
         binding: DialogSettingsBinding,
-        mode: ViewerUiState.DisplayMode
+        mode: ViewerDisplayMode
     ): Int {
-        return if (mode == ViewerUiState.DisplayMode.RANDOM) {
+        return if (mode == ViewerDisplayMode.RANDOM) {
             binding.displayModeRandom.id
         } else {
             binding.displayModeSequential.id
         }
     }
 
-    private fun modeFromSelection(binding: DialogSettingsBinding): ViewerUiState.DisplayMode {
+    private fun modeFromSelection(binding: DialogSettingsBinding): ViewerDisplayMode {
         return if (binding.displayModeGroup.checkedRadioButtonId == binding.displayModeRandom.id) {
-            ViewerUiState.DisplayMode.RANDOM
+            ViewerDisplayMode.RANDOM
         } else {
-            ViewerUiState.DisplayMode.SEQUENTIAL
+            ViewerDisplayMode.SEQUENTIAL
         }
     }
 

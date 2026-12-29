@@ -10,10 +10,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import showlio.app.R
-import showlio.app.archive.ArchiveEntryRef
-import showlio.app.archive.ArchiveReader
 import showlio.app.archive.ArchiveReaderFactory
-import java.io.IOException
 import java.io.InputStream
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -29,11 +26,12 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import kotlin.random.Random
-import desktopApp.archive.PasswordProtectedArchiveException
-import desktopApp.archive.UnsupportedArchiveFeatureException
-import desktopApp.policy.ViewerIndexSelector
+import desktopApp.archive.ArchiveEntryRef
+import desktopApp.archive.ArchiveFailure
+import desktopApp.archive.ArchiveReader
+import desktopApp.policy.ViewerDisplayMode
 import desktopApp.policy.ViewerStatePolicy
+import desktopApp.policy.ViewerTraversal
 
 class ViewerViewModel(
     application: Application,
@@ -44,14 +42,12 @@ class ViewerViewModel(
     val uiState: StateFlow<ViewerUiState> = _uiState.asStateFlow()
 
     private val settingsStore = ViewerSettingsStore(application)
+    private val traversal = ViewerTraversal()
     private var imageEntries: List<ArchiveEntryRef> = emptyList()
     private var slideshowJob: Job? = null
     private var isSlideshowSuspended = false
     private var archiveLoadJob: Job? = null
     private var loadingUri: Uri? = null
-    private var randomOrder: IntArray = IntArray(0)
-    private var positionByImageIndex: IntArray = IntArray(0)
-    private var currentOrderPosition: Int = -1
     private var activeReaderUri: Uri? = null
     private var activeReader: ArchiveReader? = null
     private val activeReaderMutex = Mutex()
@@ -62,17 +58,17 @@ class ViewerViewModel(
 
     fun loadArchiveIfNeeded(uri: Uri?) {
         val shouldLoad = ViewerStatePolicy.shouldStartArchiveLoad(
-            requestedUri = uri?.toString(),
-            currentUri = _uiState.value.archiveUri?.toString(),
+            requestedArchive = uri?.toString(),
+            currentArchive = _uiState.value.archiveUri?.toString(),
             hasLoadedEntries = imageEntries.isNotEmpty(),
-            loadingUri = loadingUri?.toString()
+            loadingArchive = loadingUri?.toString()
         )
         if (!shouldLoad || uri == null) return
 
         if (
             ViewerStatePolicy.shouldStopPlaybackForNewArchive(
-                requestedUri = uri.toString(),
-                currentUri = _uiState.value.archiveUri?.toString(),
+                requestedArchive = uri.toString(),
+                currentArchive = _uiState.value.archiveUri?.toString(),
                 isPlaying = _uiState.value.isPlaying
             )
         ) {
@@ -94,7 +90,7 @@ class ViewerViewModel(
     }
 
     fun setSlideshowIntervalSeconds(seconds: Int) {
-        val clampedSeconds = seconds.coerceIn(MIN_INTERVAL_SECONDS, MAX_INTERVAL_SECONDS)
+        val clampedSeconds = ViewerStatePolicy.clampIntervalSeconds(seconds)
         val intervalMs = clampedSeconds * 1_000L
         _uiState.value = _uiState.value.copy(slideshowIntervalMs = intervalMs)
         savedStateHandle[KEY_SLIDESHOW_INTERVAL_MS] = intervalMs
@@ -102,14 +98,13 @@ class ViewerViewModel(
         restartSlideshowLoopIfNeeded()
     }
 
-    fun setDisplayMode(displayMode: ViewerUiState.DisplayMode) {
+    fun setDisplayMode(displayMode: ViewerDisplayMode) {
         if (_uiState.value.displayMode == displayMode) return
 
-        val currentIndex = _uiState.value.currentIndex
         _uiState.value = _uiState.value.copy(displayMode = displayMode)
         savedStateHandle[KEY_DISPLAY_MODE] = displayMode.name
         settingsStore.save(_uiState.value)
-        rebuildDisplayOrder(currentIndex)
+        traversal.reset()
         restartSlideshowLoopIfNeeded()
     }
 
@@ -174,7 +169,7 @@ class ViewerViewModel(
                 index = initialIndex,
                 lastIndex = entries.lastIndex
             )
-            rebuildDisplayOrder(restoredIndex)
+            traversal.reset()
             showEntry(restoredIndex)
             if (_uiState.value.autoplayOnLoad && !_uiState.value.isPlaying) {
                 setPlaying(playing = true, restartLoop = false)
@@ -230,10 +225,11 @@ class ViewerViewModel(
     private suspend fun showEntry(index: Int) {
         if (imageEntries.isEmpty()) return
 
+        val archiveUri = _uiState.value.archiveUri ?: return
         val entry = imageEntries[index]
         val bitmap = try {
             withContext(Dispatchers.IO) {
-                val reader = ensureActiveReader(entry.archiveUri)
+                val reader = ensureActiveReader(archiveUri)
                 reader.openEntryStream(entry).use { stream ->
                     decodeBitmap(stream)
                 }
@@ -313,88 +309,20 @@ class ViewerViewModel(
         if (isSlideshowSuspended || !_uiState.value.isPlaying || imageEntries.isEmpty()) {
             return
         }
-        // The loop may have been stopped after picking the next image but before showing it.
-        // Continue from the image on screen so that one is not skipped in random order.
-        currentOrderPosition = positionByImageIndex.getOrElse(_uiState.value.currentIndex) { currentOrderPosition }
 
         slideshowJob = viewModelScope.launch {
             while (_uiState.value.isPlaying && imageEntries.isNotEmpty()) {
                 delay(_uiState.value.slideshowIntervalMs)
                 if (!_uiState.value.isPlaying || imageEntries.isEmpty()) break
-                val nextIndex = nextIndexForMode(_uiState.value.currentIndex)
+                val nextIndex = nextIndex()
                 showEntry(nextIndex)
             }
         }
     }
 
-    private fun nextIndexForMode(currentIndex: Int): Int {
-        if (imageEntries.isEmpty()) return 0
-
-        return when (_uiState.value.displayMode) {
-            ViewerUiState.DisplayMode.SEQUENTIAL -> nextSequentialIndex(currentIndex)
-            ViewerUiState.DisplayMode.RANDOM -> nextRandomIndex(currentIndex)
-        }
-    }
-
-    private fun nextSequentialIndex(currentIndex: Int): Int =
-        ViewerIndexSelector.nextSequentialIndex(currentIndex, imageEntries.size)
-
-    private fun nextRandomIndex(currentIndex: Int): Int {
-        ensureRandomDisplayOrder(currentIndex)
-        val nextOrderPosition = nextRandomOrderPosition(currentOrderPosition, currentIndex)
-        currentOrderPosition = nextOrderPosition
-        return resolveRandomImageIndex(nextOrderPosition, currentIndex)
-    }
-
-    private fun ensureRandomDisplayOrder(currentIndex: Int) {
-        if (!hasExpectedRandomTraversalShape()) {
-            rebuildDisplayOrder(currentIndex)
-        }
-    }
-
-    private fun hasExpectedRandomTraversalShape(): Boolean {
-        if (_uiState.value.displayMode != ViewerUiState.DisplayMode.RANDOM) return false
-        val totalCount = imageEntries.size
-        if (totalCount == 0) return false
-        if (randomOrder.size != totalCount || positionByImageIndex.size != totalCount) return false
-        return currentOrderPosition in 0 until totalCount
-    }
-
-    private fun nextRandomOrderPosition(currentOrderPosition: Int, currentIndex: Int): Int {
-        if (ViewerIndexSelector.shouldRebuildRandomOrder(currentOrderPosition, randomOrder.lastIndex)) {
-            rebuildDisplayOrder(currentIndex)
-            return ViewerIndexSelector.nextRandomOrderPosition(this.currentOrderPosition)
-        }
-
-        return ViewerIndexSelector.nextRandomOrderPosition(currentOrderPosition)
-    }
-
-    private fun resolveRandomImageIndex(nextOrderPosition: Int, currentIndex: Int): Int =
-        ViewerIndexSelector.resolveRandomImageIndex(randomOrder, nextOrderPosition, currentIndex)
-
-    private fun rebuildDisplayOrder(currentIndex: Int) {
-        if (imageEntries.isEmpty()) {
-            randomOrder = IntArray(0)
-            positionByImageIndex = IntArray(0)
-            currentOrderPosition = -1
-            return
-        }
-
-        if (_uiState.value.displayMode == ViewerUiState.DisplayMode.RANDOM) {
-            val randomTraversalState = ViewerIndexSelector.rebuildRandomTraversalState(
-                totalCount = imageEntries.size,
-                currentIndex = currentIndex,
-                randomInt = { bound -> Random.Default.nextInt(bound) }
-            )
-            randomOrder = randomTraversalState.order
-            positionByImageIndex = randomTraversalState.positionByImageIndex
-            currentOrderPosition = randomTraversalState.currentOrderPosition
-            return
-        }
-
-        randomOrder = IntArray(imageEntries.size) { it }
-        positionByImageIndex = IntArray(imageEntries.size) { it }
-        currentOrderPosition = currentIndex.coerceIn(0, imageEntries.lastIndex)
+    private fun nextIndex(): Int {
+        val state = _uiState.value
+        return traversal.nextIndex(state.currentIndex, imageEntries.size, state.displayMode)
     }
 
     private fun stopSlideshowLoop() {
@@ -410,10 +338,13 @@ class ViewerViewModel(
                 ?: settingsStore.slideshowIntervalMs
                 ?: DEFAULT_SLIDESHOW_INTERVAL_MS
             )
-            .coerceIn(MIN_INTERVAL_SECONDS * 1_000L, MAX_INTERVAL_SECONDS * 1_000L)
+            .coerceIn(
+                ViewerStatePolicy.MIN_INTERVAL_SECONDS * 1_000L,
+                ViewerStatePolicy.MAX_INTERVAL_SECONDS * 1_000L
+            )
         val displayMode = (savedStateHandle.get<String>(KEY_DISPLAY_MODE) ?: settingsStore.displayMode)
-            ?.let { runCatching { ViewerUiState.DisplayMode.valueOf(it) }.getOrNull() }
-            ?: ViewerUiState.DisplayMode.SEQUENTIAL
+            ?.let { runCatching { ViewerDisplayMode.valueOf(it) }.getOrNull() }
+            ?: ViewerDisplayMode.SEQUENTIAL
         val autoplayOnLoad = savedStateHandle.get<Boolean>(KEY_AUTOPLAY_ON_LOAD) ?: settingsStore.autoplayOnLoad
 
         if (uriString.isNullOrBlank()) {
@@ -440,8 +371,6 @@ class ViewerViewModel(
 
     companion object {
         private const val LOG_TAG = "ViewerViewModel"
-        const val MIN_INTERVAL_SECONDS = 1
-        const val MAX_INTERVAL_SECONDS = 30
         private const val DEFAULT_SLIDESHOW_INTERVAL_MS = 3_000L
         private const val KEY_ARCHIVE_URI = "archive_uri"
         private const val KEY_CURRENT_INDEX = "current_index"
@@ -451,39 +380,14 @@ class ViewerViewModel(
         private const val KEY_AUTOPLAY_ON_LOAD = "autoplay_on_load"
     }
 
-    private fun errorMessageFor(throwable: Throwable): String {
-        val app = getApplication<Application>()
-        return when {
-            throwable is IllegalArgumentException && throwable.message?.contains("Unsupported archive type") == true -> {
-                app.getString(R.string.error_unsupported_archive)
-            }
-
-            hasCause(throwable) { it is PasswordProtectedArchiveException } -> {
-                app.getString(R.string.error_password_protected)
-            }
-
-            hasCause(throwable) { it is UnsupportedArchiveFeatureException } -> {
-                app.getString(R.string.error_unsupported_rar)
-            }
-
-            hasCause(throwable) { it is SecurityException } -> {
-                app.getString(R.string.error_storage_permission_required)
-            }
-
-            hasCause(throwable) { it is IOException } -> {
-                app.getString(R.string.error_corrupt_archive)
-            }
-
-            else -> app.getString(R.string.error_open_archive)
+    private fun errorMessageFor(throwable: Throwable): String = getApplication<Application>().getString(
+        when (ArchiveFailure.of(throwable)) {
+            ArchiveFailure.UNSUPPORTED_TYPE -> R.string.error_unsupported_archive
+            ArchiveFailure.PASSWORD_PROTECTED -> R.string.error_password_protected
+            ArchiveFailure.UNSUPPORTED_FEATURE -> R.string.error_unsupported_rar
+            ArchiveFailure.ACCESS_DENIED -> R.string.error_storage_permission_required
+            ArchiveFailure.CORRUPT -> R.string.error_corrupt_archive
+            ArchiveFailure.OTHER -> R.string.error_open_archive
         }
-    }
-
-    private fun hasCause(throwable: Throwable, predicate: (Throwable) -> Boolean): Boolean {
-        var current: Throwable? = throwable
-        while (current != null) {
-            if (predicate(current)) return true
-            current = current.cause
-        }
-        return false
-    }
+    )
 }
