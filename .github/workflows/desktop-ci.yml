@@ -31,7 +31,7 @@ jobs:
 
       - name: Run desktop shared module tests
         run: |
-          gradle --no-daemon --continue :desktopApp-policy:test :desktopApp-archive:test :desktopApp-viewer:test :desktopApp:test
+          gradle --no-daemon --continue :desktopApp-policy:test :desktopApp-archive:test :desktopApp-viewer:test :desktopApp-ui:test :desktopApp:test
 
       - name: Upload desktop shared test reports
         if: always()

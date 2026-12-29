@@ -1,11 +1,11 @@
 package showlio.app.ui.viewer
 
 import android.app.Application
-import android.graphics.BitmapFactory
-import android.graphics.ImageDecoder
+import android.graphics.Bitmap
+import android.hardware.display.DisplayManager
 import android.net.Uri
-import android.os.Build
 import android.util.Log
+import android.view.Display
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
@@ -15,7 +15,6 @@ import showlio.app.archive.ArchiveReader
 import showlio.app.archive.ArchiveReaderFactory
 import java.io.IOException
 import java.io.InputStream
-import java.nio.ByteBuffer
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -260,18 +259,13 @@ class ViewerViewModel(
         savedStateHandle[KEY_CURRENT_INDEX] = index
     }
 
-    private fun decodeBitmap(stream: InputStream) =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            val encodedBytes = stream.readBytes()
-            if (encodedBytes.isEmpty()) {
-                null
-            } else {
-                val source = ImageDecoder.createSource(ByteBuffer.wrap(encodedBytes))
-                ImageDecoder.decodeBitmap(source)
-            }
-        } else {
-            BitmapFactory.decodeStream(stream)
-        }
+    private fun decodeBitmap(stream: InputStream): Bitmap? {
+        // The display mode has the full panel size, unlike metrics that leave out the system bars.
+        val screen = getApplication<Application>().getSystemService(DisplayManager::class.java)
+            .getDisplay(Display.DEFAULT_DISPLAY)
+            .mode
+        return ScreenBitmapDecoder(screen.physicalWidth, screen.physicalHeight).decode(stream.readBytes())
+    }
 
     private suspend fun ensureActiveReader(uri: Uri): ArchiveReader = activeReaderMutex.withLock {
         val currentReader = activeReader
