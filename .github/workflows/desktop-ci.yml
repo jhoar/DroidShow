@@ -31,7 +31,7 @@ jobs:
 
       - name: Run desktop shared module tests
         run: |
-          gradle --no-daemon :desktopApp-policy:test :desktopApp-archive:test
+          gradle --no-daemon --continue :desktopApp-policy:test :desktopApp-archive:test :desktopApp-viewer:test :desktopApp:test
 
       - name: Upload desktop shared test reports
         if: always()
@@ -41,6 +41,8 @@ jobs:
           path: |
             desktopApp-policy/build/reports/tests/test
             desktopApp-archive/build/reports/tests/test
+            desktopApp-viewer/build/reports/tests/test
+            desktopApp/build/reports/tests/test
           if-no-files-found: warn
 
   package-desktop:
