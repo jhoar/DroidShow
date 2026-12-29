@@ -44,8 +44,10 @@ class ViewerViewModel(
     private val _uiState = MutableStateFlow(ViewerUiState())
     val uiState: StateFlow<ViewerUiState> = _uiState.asStateFlow()
 
+    private val settingsStore = ViewerSettingsStore(application)
     private var imageEntries: List<ArchiveEntryRef> = emptyList()
     private var slideshowJob: Job? = null
+    private var isSlideshowSuspended = false
     private var archiveLoadJob: Job? = null
     private var loadingUri: Uri? = null
     private var randomOrder: IntArray = IntArray(0)
@@ -97,6 +99,7 @@ class ViewerViewModel(
         val intervalMs = clampedSeconds * 1_000L
         _uiState.value = _uiState.value.copy(slideshowIntervalMs = intervalMs)
         savedStateHandle[KEY_SLIDESHOW_INTERVAL_MS] = intervalMs
+        settingsStore.save(_uiState.value)
         restartSlideshowLoopIfNeeded()
     }
 
@@ -106,6 +109,7 @@ class ViewerViewModel(
         val currentIndex = _uiState.value.currentIndex
         _uiState.value = _uiState.value.copy(displayMode = displayMode)
         savedStateHandle[KEY_DISPLAY_MODE] = displayMode.name
+        settingsStore.save(_uiState.value)
         rebuildDisplayOrder(currentIndex)
         restartSlideshowLoopIfNeeded()
     }
@@ -115,6 +119,17 @@ class ViewerViewModel(
 
         _uiState.value = _uiState.value.copy(autoplayOnLoad = enabled)
         savedStateHandle[KEY_AUTOPLAY_ON_LOAD] = enabled
+        settingsStore.save(_uiState.value)
+    }
+
+    /**
+     * Holds the slideshow on the current image while the viewer is not visible. The playing
+     * state is kept, so the slideshow continues when it is no longer suspended.
+     */
+    fun setSlideshowSuspended(suspended: Boolean) {
+        if (isSlideshowSuspended == suspended) return
+        isSlideshowSuspended = suspended
+        restartSlideshowLoopIfNeeded()
     }
 
     private fun loadArchive(uri: Uri, resetPosition: Boolean) {
@@ -301,9 +316,12 @@ class ViewerViewModel(
 
     private fun restartSlideshowLoopIfNeeded() {
         stopSlideshowLoop()
-        if (!_uiState.value.isPlaying || imageEntries.isEmpty()) {
+        if (isSlideshowSuspended || !_uiState.value.isPlaying || imageEntries.isEmpty()) {
             return
         }
+        // The loop may have been stopped after picking the next image but before showing it.
+        // Continue from the image on screen so that one is not skipped in random order.
+        currentOrderPosition = positionByImageIndex.getOrElse(_uiState.value.currentIndex) { currentOrderPosition }
 
         slideshowJob = viewModelScope.launch {
             while (_uiState.value.isPlaying && imageEntries.isNotEmpty()) {
@@ -393,12 +411,16 @@ class ViewerViewModel(
     private fun restoreSavedState() {
         val uriString = savedStateHandle.get<String>(KEY_ARCHIVE_URI)
         val isPlaying = savedStateHandle.get<Boolean>(KEY_IS_PLAYING) ?: false
-        val intervalMs = (savedStateHandle.get<Long>(KEY_SLIDESHOW_INTERVAL_MS) ?: DEFAULT_SLIDESHOW_INTERVAL_MS)
+        val intervalMs = (
+            savedStateHandle.get<Long>(KEY_SLIDESHOW_INTERVAL_MS)
+                ?: settingsStore.slideshowIntervalMs
+                ?: DEFAULT_SLIDESHOW_INTERVAL_MS
+            )
             .coerceIn(MIN_INTERVAL_SECONDS * 1_000L, MAX_INTERVAL_SECONDS * 1_000L)
-        val displayMode = savedStateHandle.get<String>(KEY_DISPLAY_MODE)
+        val displayMode = (savedStateHandle.get<String>(KEY_DISPLAY_MODE) ?: settingsStore.displayMode)
             ?.let { runCatching { ViewerUiState.DisplayMode.valueOf(it) }.getOrNull() }
             ?: ViewerUiState.DisplayMode.SEQUENTIAL
-        val autoplayOnLoad = savedStateHandle.get<Boolean>(KEY_AUTOPLAY_ON_LOAD) ?: false
+        val autoplayOnLoad = savedStateHandle.get<Boolean>(KEY_AUTOPLAY_ON_LOAD) ?: settingsStore.autoplayOnLoad
 
         if (uriString.isNullOrBlank()) {
             _uiState.value = _uiState.value.copy(
