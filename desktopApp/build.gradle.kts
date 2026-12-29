@@ -14,6 +14,11 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
 }
 
+tasks.test {
+    // Without a UTF-8 locale the JVM cannot represent the non-ASCII file names used in the tests.
+    environment("LC_ALL", "C.UTF-8")
+}
+
 val disableDesktopProguard =
     (findProperty("desktop.disableProguard") as String?)?.toBoolean() == true
 

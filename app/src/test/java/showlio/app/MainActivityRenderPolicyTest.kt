@@ -12,12 +12,26 @@ class MainActivityRenderPolicyTest {
             currentIndex = 2,
             totalCount = 10,
             archiveFileName = "sample.cbz",
-            errorMessage = "error"
+            errorMessage = null
         ) { current, total, archiveName ->
             "$current/$total • $archiveName"
         }
 
         assertEquals("3/10 • sample.cbz", text)
+    }
+
+    @Test
+    fun `buildPositionText keeps position and appends error when one image is unreadable`() {
+        val text = MainActivityRenderPolicy.buildPositionText(
+            currentIndex = 2,
+            totalCount = 10,
+            archiveFileName = "sample.cbz",
+            errorMessage = "error"
+        ) { current, total, archiveName ->
+            "$current/$total • $archiveName"
+        }
+
+        assertEquals("3/10 • sample.cbz • error", text)
     }
 
     @Test
@@ -52,7 +66,6 @@ class MainActivityRenderPolicyTest {
     fun `playbackButtonState returns pause icon and enabled when playing and controllable`() {
         val state = MainActivityRenderPolicy.playbackButtonState(
             totalCount = 5,
-            hasBitmap = true,
             isLoading = false,
             isPlaying = true
         )
@@ -66,7 +79,6 @@ class MainActivityRenderPolicyTest {
     fun `playbackButtonState returns play icon and disabled when loading`() {
         val state = MainActivityRenderPolicy.playbackButtonState(
             totalCount = 5,
-            hasBitmap = true,
             isLoading = true,
             isPlaying = false
         )

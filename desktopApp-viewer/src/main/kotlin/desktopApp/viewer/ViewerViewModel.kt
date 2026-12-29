@@ -118,8 +118,9 @@ class ViewerViewModel(
         imageEntries = emptyList()
         cancelImageLoad()
         cancelArchiveLoad()
-        updateLoadingState(path)
+        // Read the restored index before updateLoadingState, which resets it.
         val initialIndex = ViewerStatePolicy.initialIndexForLoad(resetPosition, _uiState.value.currentIndex)
+        updateLoadingState(path)
         _uiState.value = _uiState.value.copy(currentIndex = initialIndex)
         syncPersistenceFromState()
 

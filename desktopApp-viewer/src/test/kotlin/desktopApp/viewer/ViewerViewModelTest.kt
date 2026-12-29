@@ -8,14 +8,15 @@ import java.io.ByteArrayInputStream
 import java.io.IOException
 import java.nio.file.Path
 import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -39,7 +40,7 @@ class ViewerViewModelTest {
     fun loadArchiveStopsPlaybackWhenArchiveChanges() = runBlocking {
         val vm = createViewModel()
         vm.loadArchiveIfNeeded("/tmp/a.cbz")
-        delay(20)
+        vm.awaitImage()
         vm.togglePlayback()
         assertTrue(vm.uiState.value.isPlaying)
 
@@ -57,9 +58,10 @@ class ViewerViewModelTest {
         })
 
         vm.loadArchiveIfNeeded("/tmp/a.cbz")
-        delay(20)
         vm.loadArchiveIfNeeded("/tmp/a.cbz")
-        delay(20)
+        vm.awaitImage()
+        vm.loadArchiveIfNeeded("/tmp/a.cbz")
+        assertFalse(vm.uiState.value.isLoading)
 
         assertEquals(1, createCalls.get())
         vm.close()
@@ -69,7 +71,7 @@ class ViewerViewModelTest {
     fun randomTraversalRebuildsAtCycleBoundaryAndKeepsPermutation() = runBlocking {
         val vm = createViewModel(random = sequenceRng(0, 1, 2, 3, 0, 1, 2, 3, 0))
         vm.loadArchiveIfNeeded("/tmp/a.cbz")
-        delay(20)
+        vm.awaitImage()
         vm.setDisplayMode(ViewerDisplayMode.RANDOM)
 
         val seen = linkedSetOf(vm.uiState.value.currentIndex)
@@ -102,12 +104,13 @@ class ViewerViewModelTest {
         )
 
         val vm = createViewModel(persistence = persistence)
-        delay(20)
+        vm.awaitImage()
 
         assertEquals("/tmp/a.cbz", vm.uiState.value.archivePath)
         assertEquals(2, vm.uiState.value.currentIndex)
         assertTrue(vm.uiState.value.autoplayOnLoad)
         assertEquals(30_000L, vm.uiState.value.slideshowIntervalMs)
+        assertEquals(2, persistence.value?.currentIndex)
         vm.close()
     }
 
@@ -116,9 +119,8 @@ class ViewerViewModelTest {
         val vm = createViewModel()
         vm.setAutoplayOnLoad(true)
         vm.loadArchiveIfNeeded("/tmp/a.cbz")
-        delay(40)
 
-        assertTrue(vm.uiState.value.isPlaying)
+        vm.awaitState { it.isPlaying }
         vm.close()
     }
 
@@ -130,14 +132,29 @@ class ViewerViewModelTest {
         )
 
         vm.loadArchiveIfNeeded("/tmp/a.cbz")
-        delay(80)
-        assertNotNull(vm.uiState.value.bitmap)
+        vm.awaitImage()
 
         vm.advanceOnce()
-        delay(80)
+        val failed = vm.awaitState { it.errorMessage != null }
 
-        assertNull(vm.uiState.value.bitmap)
-        assertEquals("Archive appears to be corrupt.", vm.uiState.value.errorMessage)
+        assertNull(failed.bitmap)
+        assertEquals("Archive appears to be corrupt.", failed.errorMessage)
+        vm.close()
+    }
+
+    @Test
+    fun slideshowContinuesPastUnreadableImage() = runBlocking {
+        val vm = createViewModel(readerFactory = { FailingOnSecondEntryReader(entriesFor("/tmp/a.cbz")) })
+        vm.setSlideshowIntervalSeconds(1)
+        vm.loadArchiveIfNeeded("/tmp/a.cbz")
+        vm.awaitImage()
+        vm.advanceOnce()
+        vm.awaitState { it.errorMessage != null }
+
+        vm.togglePlayback()
+
+        val next = vm.awaitState { it.currentIndex == 2 && it.bitmap != null }
+        assertNull(next.errorMessage)
         vm.close()
     }
 
@@ -148,9 +165,11 @@ class ViewerViewModelTest {
         )
 
         vm.loadArchiveIfNeeded("/tmp/slow.cbz")
-        delay(20)
+        Thread.sleep(20)
         vm.loadArchiveIfNeeded("/tmp/fast.cbz")
-        delay(200)
+        vm.awaitImage()
+        // Outlast the slow listing so a late result would be visible.
+        Thread.sleep(200)
 
         assertEquals("/tmp/fast.cbz", vm.uiState.value.archivePath)
         assertEquals("/tmp/fast.cbz", vm.uiState.value.currentEntry?.archivePath.toString())
@@ -166,14 +185,22 @@ class ViewerViewModelTest {
         )
 
         vm.loadArchiveIfNeeded("/tmp/a.cbz")
-        delay(10)
+        withTimeout(TIMEOUT_MS) { decoder.firstDecodeStarted.await() }
         vm.advanceOnce()
-        delay(180)
+        vm.awaitImage()
+        // The first decode cannot be interrupted; let it finish and check it is discarded.
+        withTimeout(TIMEOUT_MS) { decoder.firstDecodeFinished.await() }
+        Thread.sleep(50)
 
         assertEquals(1, vm.uiState.value.currentIndex)
-        assertEquals(1, decoder.lastDecodedMarker)
+        assertEquals(DelayedByMarkerDecoder.widthFor(marker = 1), vm.uiState.value.bitmap?.width)
         vm.close()
     }
+
+    private suspend fun ViewerViewModel.awaitState(predicate: (ViewerUiState) -> Boolean): ViewerUiState =
+        withTimeout(TIMEOUT_MS) { uiState.first(predicate) }
+
+    private suspend fun ViewerViewModel.awaitImage(): ViewerUiState = awaitState { it.bitmap != null }
 
     private fun createViewModel(
         persistence: ViewerPersistence = InMemoryPersistence(),
@@ -275,14 +302,27 @@ class ViewerViewModelTest {
         private val firstDelayMs: Long,
         private val secondDelayMs: Long
     ) : ArchiveImageDecoder {
-        @Volatile
-        var lastDecodedMarker: Int = -1
+        val firstDecodeStarted = CompletableDeferred<Unit>()
+        val firstDecodeFinished = CompletableDeferred<Unit>()
 
         override fun decode(stream: java.io.InputStream, maxDimension: Int): ImageBitmap {
             val marker = stream.read()
-            if (marker == 0) Thread.sleep(firstDelayMs) else Thread.sleep(secondDelayMs)
-            lastDecodedMarker = marker
-            return ImageBitmap(1, 1)
+            if (marker == 0) {
+                firstDecodeStarted.complete(Unit)
+                Thread.sleep(firstDelayMs)
+                firstDecodeFinished.complete(Unit)
+            } else {
+                Thread.sleep(secondDelayMs)
+            }
+            return ImageBitmap(widthFor(marker), 1)
         }
+
+        companion object {
+            fun widthFor(marker: Int): Int = marker + 1
+        }
+    }
+
+    private companion object {
+        const val TIMEOUT_MS = 5_000L
     }
 }

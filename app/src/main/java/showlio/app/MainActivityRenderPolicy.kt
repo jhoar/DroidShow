@@ -15,7 +15,8 @@ internal object MainActivityRenderPolicy {
         slideshowPositionFormatter: (current: Int, total: Int, archiveName: String) -> String
     ): String {
         return if (totalCount > 0) {
-            slideshowPositionFormatter(currentIndex + 1, totalCount, archiveFileName)
+            val position = slideshowPositionFormatter(currentIndex + 1, totalCount, archiveFileName)
+            if (errorMessage == null) position else "$position • $errorMessage"
         } else {
             errorMessage ?: archiveFileName
         }
@@ -23,11 +24,10 @@ internal object MainActivityRenderPolicy {
 
     fun playbackButtonState(
         totalCount: Int,
-        hasBitmap: Boolean,
         isLoading: Boolean,
         isPlaying: Boolean
     ): PlaybackButtonState {
-        val canControlSlideshow = totalCount > 0 && hasBitmap && !isLoading
+        val canControlSlideshow = totalCount > 0 && !isLoading
         val iconResId: Int
         val contentDescriptionResId: Int
         if (isPlaying) {

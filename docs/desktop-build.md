@@ -70,7 +70,7 @@ When enabling signing, inject secrets in CI and add the corresponding signing fl
 
 `.github/workflows/desktop-ci.yml` includes:
 
-- `shared-tests`: runs `:desktopApp-policy:test` and `:desktopApp-archive:test`
+- `shared-tests`: runs `:desktopApp-policy:test`, `:desktopApp-archive:test`, `:desktopApp-viewer:test` and `:desktopApp:test`
 - `package-desktop` matrix:
   - `macos-latest` builds and uploads `.pkg`
   - `windows-latest` builds and uploads `.msi`

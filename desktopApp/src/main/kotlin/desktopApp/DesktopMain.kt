@@ -105,9 +105,10 @@ private fun resolveCandidatePath(candidate: String): Path {
             Path.of(sanitizedCandidate)
         }
     }.getOrElse {
-        // URI(String) rejects non-ASCII characters (e.g. Japanese filenames). When the
-        // candidate looks like a file:// URL, re-extract the path and rebuild a
-        // properly-encoded URI; otherwise fall back to treating it as a plain path.
+        // Unencoded characters (spaces, or on Unix anything non-ASCII such as Japanese
+        // filenames) are rejected by URI(String) or Paths.get(URI). When the candidate looks
+        // like a file:// URL, re-extract the path and rebuild a properly-encoded URI;
+        // otherwise fall back to treating it as a plain path.
         if (sanitizedCandidate.startsWith("file:", ignoreCase = true)) {
             tryResolveFileUrl(sanitizedCandidate) ?: Path.of(sanitizedCandidate)
         } else {
@@ -127,7 +128,27 @@ internal fun tryResolveFileUrl(fileUrl: String): Path? = runCatching {
         }
         else -> afterScheme
     }
-    // URI(scheme, authority, path, query, fragment) percent-encodes non-ASCII characters
-    // in path, producing a valid URI that Paths.get(URI) can resolve correctly.
-    Paths.get(URI("file", "", rawPath, null, null))
+    Paths.get(URI("file://" + percentEncodePath(rawPath)))
 }.getOrNull()
+
+/**
+ * Percent-encodes everything that is not plain ASCII path text, keeping existing %XX escapes.
+ * The multi-argument URI constructors are not enough: they leave non-ASCII characters as they
+ * are, which Paths.get(URI) rejects on Unix, and they escape the '%' of existing escapes again.
+ */
+private fun percentEncodePath(rawPath: String): String {
+    val bytes = rawPath.toByteArray(Charsets.UTF_8)
+    fun isHexDigit(index: Int) = index < bytes.size && Character.digit(bytes[index].toInt(), 16) >= 0
+
+    return buildString {
+        bytes.forEachIndexed { index, byte ->
+            val char = (byte.toInt() and 0xFF).toChar()
+            val isEscape = char == '%' && isHexDigit(index + 1) && isHexDigit(index + 2)
+            if (isEscape || char in 'a'..'z' || char in 'A'..'Z' || char in '0'..'9' || char in "/:-._~") {
+                append(char)
+            } else {
+                append("%%%02X".format(byte.toInt() and 0xFF))
+            }
+        }
+    }
+}
