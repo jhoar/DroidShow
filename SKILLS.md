@@ -14,7 +14,7 @@ This file captures practical knowledge learned while building and maintaining Dr
 - **Intent intake strategy**:
   - Handle launch and `ACTION_VIEW` intents.
   - Support both MIME-based filters and extension fallbacks for providers that mislabel MIME type.
-  - Include `content://` and compatibility `file://` path suffix filters for common archive/comic extensions.
+  - Include `content://` and compatibility `file://` extension filters for common archive/comic extensions. They need `android:host`, otherwise Android ignores the path, and `pathPattern` for Android 11 and older.
 - **Storage permission edge cases**:
   - `content://` URIs generally work with persisted URI grants.
   - Legacy `file://` handling requires `READ_EXTERNAL_STORAGE` on older SDKs (up to API 32 in this app logic).
@@ -40,7 +40,7 @@ This file captures practical knowledge learned while building and maintaining Dr
 
 ## 4) Archive handling skills
 - **Type resolution must be redundant**:
-  - Detect by both MIME type and filename extension.
+  - Detect by the first bytes of the file (`ArchiveSignature`); fall back to MIME type and filename extension.
   - Build multiple filename candidates: `DISPLAY_NAME`, URI segment, decoded URI suffix, and `DocumentsContract` document ID suffix.
 - **Supported archive families**:
   - ZIP/CBZ via commons-compress ZIP flows.

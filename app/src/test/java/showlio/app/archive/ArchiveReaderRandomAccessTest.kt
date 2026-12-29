@@ -30,7 +30,7 @@ class ArchiveReaderRandomAccessTest {
         )
         val zipFile = createZipArchive(imagePayloads + ("docs/readme.txt" to "ignore".encodeToByteArray()))
 
-        ZipArchiveReader(context, Uri.fromFile(zipFile)).use { reader ->
+        ZipArchiveReader(Uri.fromFile(zipFile), zipFile).use { reader ->
             val entries = reader.listImageEntries()
             assertEquals(imagePayloads.keys.sorted(), entries.map { it.entryPath }.sorted())
 
@@ -51,7 +51,7 @@ class ArchiveReaderRandomAccessTest {
         )
         val sevenZFile = createSevenZArchive(imagePayloads + ("notes/skip.txt" to "ignore".encodeToByteArray()))
 
-        SevenZArchiveReader(context, Uri.fromFile(sevenZFile)).use { reader ->
+        SevenZArchiveReader(Uri.fromFile(sevenZFile), sevenZFile).use { reader ->
             val entries = reader.listImageEntries()
             assertEquals(imagePayloads.keys.sorted(), entries.map { it.entryPath }.sorted())
 
@@ -66,7 +66,7 @@ class ArchiveReaderRandomAccessTest {
     @Test(expected = IllegalStateException::class)
     fun `7z reader rejects entry access after close`() {
         val sevenZFile = createSevenZArchive(mapOf("images/locked.png" to "locked".encodeToByteArray()))
-        val reader = SevenZArchiveReader(context, Uri.fromFile(sevenZFile))
+        val reader = SevenZArchiveReader(Uri.fromFile(sevenZFile), sevenZFile)
         val entry = reader.listImageEntries().first()
 
         reader.close()
@@ -81,7 +81,7 @@ class ArchiveReaderRandomAccessTest {
         val zipFile = createZipArchive(imagePayloads + ("docs/readme.txt" to "ignore".encodeToByteArray()))
         val sevenZFile = createSevenZArchive(imagePayloads + ("docs/readme.txt" to "ignore".encodeToByteArray()))
 
-        ZipArchiveReader(context, Uri.fromFile(zipFile)).use { reader ->
+        ZipArchiveReader(Uri.fromFile(zipFile), zipFile).use { reader ->
             val listed = reader.listImageEntries()
             assertEquals(1200, listed.size)
             assertNull(privateField(reader, "zipEntriesByOffset"))
@@ -99,7 +99,7 @@ class ArchiveReaderRandomAccessTest {
             assertEquals(1200, zipMetadataLookup.size)
         }
 
-        SevenZArchiveReader(context, Uri.fromFile(sevenZFile)).use { reader ->
+        SevenZArchiveReader(Uri.fromFile(sevenZFile), sevenZFile).use { reader ->
             val listed = reader.listImageEntries()
             assertEquals(1200, listed.size)
             assertNull(privateField(reader, "metadataByIndexAndPath"))
@@ -122,7 +122,7 @@ class ArchiveReaderRandomAccessTest {
         }
         val sevenZFile = createSevenZArchive(imagePayloads)
 
-        SevenZArchiveReader(context, Uri.fromFile(sevenZFile)).use { reader ->
+        SevenZArchiveReader(Uri.fromFile(sevenZFile), sevenZFile).use { reader ->
             val listed = reader.listImageEntries()
             listed.shuffled(Random(55)).take(16).forEach { ref ->
                 val bytes = reader.openEntryStream(ref).use { it.readBytes() }

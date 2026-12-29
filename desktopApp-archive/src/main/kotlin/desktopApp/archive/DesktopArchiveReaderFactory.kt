@@ -18,6 +18,10 @@ object DesktopArchiveReaderFactory {
     }
 
     private fun resolveArchiveType(archivePath: Path): ArchiveKind? {
+        // The name decides only for files that do not start with a known signature.
+        val header = Files.newInputStream(archivePath).use(ArchiveSignature::readHeader)
+        ArchiveSignature.detect(header)?.let { return it }
+
         val fileName = archivePath.fileName?.toString()
         val mimeType = runCatching { Files.probeContentType(archivePath) }.getOrNull()
 

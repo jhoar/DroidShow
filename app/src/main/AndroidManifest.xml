@@ -26,12 +26,10 @@
 
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <!--
-                    Accept archive VIEW intents from file managers, document providers,
-                    and browser-like pickers that include BROWSABLE.
-                -->
 
+                <!-- Files whose type is known. octet-stream is what many apps report for comic archives. -->
                 <data android:scheme="content" />
+                <data android:scheme="file" />
                 <data android:mimeType="application/zip" />
                 <data android:mimeType="application/x-zip-compressed" />
                 <data android:mimeType="application/x-7z-compressed" />
@@ -40,12 +38,11 @@
                 <data android:mimeType="application/x-rar" />
                 <data android:mimeType="application/rar" />
                 <data android:mimeType="application/octet-stream" />
-
-                <!-- Common comic archive MIME variants from file managers/providers -->
                 <data android:mimeType="application/vnd.comicbook+zip" />
                 <data android:mimeType="application/x-cbz" />
                 <data android:mimeType="application/vnd.comicbook-rar" />
                 <data android:mimeType="application/x-cbr" />
+                <data android:mimeType="application/x-cb7" />
             </intent-filter>
 
             <intent-filter>
@@ -53,43 +50,80 @@
 
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
+
                 <!--
-                    Extension fallback for providers that omit or mislabel MIME type.
-                    Keep content:// scoped while allowing BROWSABLE-based resolvers.
+                    Files without a known type, by extension. Android ignores paths unless a host
+                    is given, and would then offer the app for every such file.
                 -->
+                <data android:scheme="content" />
+                <data android:scheme="file" />
+                <data android:host="*" />
 
-                <data android:scheme="content" android:pathSuffix=".zip" />
-                <data android:scheme="content" android:pathSuffix=".ZIP" />
-                <data android:scheme="content" android:pathSuffix=".rar" />
-                <data android:scheme="content" android:pathSuffix=".RAR" />
-                <data android:scheme="content" android:pathSuffix=".7z" />
-                <data android:scheme="content" android:pathSuffix=".7Z" />
-                <data android:scheme="content" android:pathSuffix=".cbz" />
-                <data android:scheme="content" android:pathSuffix=".CBZ" />
-                <data android:scheme="content" android:pathSuffix=".cbr" />
-                <data android:scheme="content" android:pathSuffix=".CBR" />
-            </intent-filter>
+                <data android:pathSuffix=".zip" />
+                <data android:pathSuffix=".ZIP" />
+                <data android:pathSuffix=".cbz" />
+                <data android:pathSuffix=".CBZ" />
+                <data android:pathSuffix=".rar" />
+                <data android:pathSuffix=".RAR" />
+                <data android:pathSuffix=".cbr" />
+                <data android:pathSuffix=".CBR" />
+                <data android:pathSuffix=".7z" />
+                <data android:pathSuffix=".7Z" />
+                <data android:pathSuffix=".cb7" />
+                <data android:pathSuffix=".CB7" />
 
-            <intent-filter>
-                <action android:name="android.intent.action.VIEW" />
-
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
                 <!--
-                    Compatibility fallback for file managers that still expose file:// URIs.
-                    We narrow handling to known archive extensions only.
+                    Android 11 and older do not know pathSuffix. In pathPattern ".*" stops at the
+                    first dot, so names with one, two or three more dots need their own pattern.
                 -->
-
-                <data android:scheme="file" android:pathSuffix=".zip" />
-                <data android:scheme="file" android:pathSuffix=".ZIP" />
-                <data android:scheme="file" android:pathSuffix=".rar" />
-                <data android:scheme="file" android:pathSuffix=".RAR" />
-                <data android:scheme="file" android:pathSuffix=".7z" />
-                <data android:scheme="file" android:pathSuffix=".7Z" />
-                <data android:scheme="file" android:pathSuffix=".cbz" />
-                <data android:scheme="file" android:pathSuffix=".CBZ" />
-                <data android:scheme="file" android:pathSuffix=".cbr" />
-                <data android:scheme="file" android:pathSuffix=".CBR" />
+                <data android:pathPattern=".*\\.zip" />
+                <data android:pathPattern=".*\\..*\\.zip" />
+                <data android:pathPattern=".*\\..*\\..*\\.zip" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\.zip" />
+                <data android:pathPattern=".*\\.ZIP" />
+                <data android:pathPattern=".*\\..*\\.ZIP" />
+                <data android:pathPattern=".*\\..*\\..*\\.ZIP" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\.ZIP" />
+                <data android:pathPattern=".*\\.cbz" />
+                <data android:pathPattern=".*\\..*\\.cbz" />
+                <data android:pathPattern=".*\\..*\\..*\\.cbz" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\.cbz" />
+                <data android:pathPattern=".*\\.CBZ" />
+                <data android:pathPattern=".*\\..*\\.CBZ" />
+                <data android:pathPattern=".*\\..*\\..*\\.CBZ" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\.CBZ" />
+                <data android:pathPattern=".*\\.rar" />
+                <data android:pathPattern=".*\\..*\\.rar" />
+                <data android:pathPattern=".*\\..*\\..*\\.rar" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\.rar" />
+                <data android:pathPattern=".*\\.RAR" />
+                <data android:pathPattern=".*\\..*\\.RAR" />
+                <data android:pathPattern=".*\\..*\\..*\\.RAR" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\.RAR" />
+                <data android:pathPattern=".*\\.cbr" />
+                <data android:pathPattern=".*\\..*\\.cbr" />
+                <data android:pathPattern=".*\\..*\\..*\\.cbr" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\.cbr" />
+                <data android:pathPattern=".*\\.CBR" />
+                <data android:pathPattern=".*\\..*\\.CBR" />
+                <data android:pathPattern=".*\\..*\\..*\\.CBR" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\.CBR" />
+                <data android:pathPattern=".*\\.7z" />
+                <data android:pathPattern=".*\\..*\\.7z" />
+                <data android:pathPattern=".*\\..*\\..*\\.7z" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\.7z" />
+                <data android:pathPattern=".*\\.7Z" />
+                <data android:pathPattern=".*\\..*\\.7Z" />
+                <data android:pathPattern=".*\\..*\\..*\\.7Z" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\.7Z" />
+                <data android:pathPattern=".*\\.cb7" />
+                <data android:pathPattern=".*\\..*\\.cb7" />
+                <data android:pathPattern=".*\\..*\\..*\\.cb7" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\.cb7" />
+                <data android:pathPattern=".*\\.CB7" />
+                <data android:pathPattern=".*\\..*\\.CB7" />
+                <data android:pathPattern=".*\\..*\\..*\\.CB7" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\.CB7" />
             </intent-filter>
         </activity>
     </application>

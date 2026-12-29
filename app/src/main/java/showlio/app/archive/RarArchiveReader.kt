@@ -1,18 +1,16 @@
 package showlio.app.archive
 
-import android.content.Context
 import android.net.Uri
 import com.github.junrar.Archive
 import desktopApp.archive.RarArchiveOpener
+import java.io.File
 import java.io.IOException
 import java.io.InputStream
 
 class RarArchiveReader(
-    context: Context,
-    private val archiveUri: Uri
+    private val archiveUri: Uri,
+    private val archiveFile: File
 ) : ArchiveReader {
-
-    private val archiveFile = ArchiveTempCache(context.applicationContext).getOrCreate(archiveUri, ".rar")
 
     private val imageEntries by lazy {
         RarArchiveOpener.openForListing(archiveFile).use { archive ->

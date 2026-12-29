@@ -1,18 +1,16 @@
 package showlio.app.archive
 
-import android.content.Context
 import android.net.Uri
 import org.apache.commons.compress.archivers.zip.ZipArchiveEntry
 import org.apache.commons.compress.archivers.zip.ZipFile
+import java.io.File
 import java.io.InputStream
 import kotlin.collections.LinkedHashMap
 
 class ZipArchiveReader(
-    context: Context,
-    private val archiveUri: Uri
+    private val archiveUri: Uri,
+    private val archiveFile: File
 ) : ArchiveReader {
-
-    private val archiveFile = ArchiveTempCache(context.applicationContext).getOrCreate(archiveUri, ".zip")
 
     private data class ZipEntryMetadata(
         val path: String,
