@@ -12,4 +12,5 @@ dependencies {
     implementation(project(":desktopApp-viewer"))
     implementation(project(":desktopApp-policy"))
     implementation(project(":desktopApp-archive"))
+    testImplementation("junit:junit:4.13.2")
 }

@@ -1,17 +1,20 @@
 package desktopApp.viewer
 
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asSkiaBitmap
 import desktopApp.archive.DesktopArchiveEntryRef
 import desktopApp.archive.DesktopArchiveReader
 import desktopApp.policy.ViewerDisplayMode
 import java.io.ByteArrayInputStream
 import java.io.IOException
 import java.nio.file.Path
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -194,7 +197,33 @@ class ViewerViewModelTest {
 
         assertEquals(1, vm.uiState.value.currentIndex)
         assertEquals(DelayedByMarkerDecoder.widthFor(marker = 1), vm.uiState.value.bitmap?.width)
+        val skipped = decoder.decoded.first { it.width == DelayedByMarkerDecoder.widthFor(marker = 0) }
+        assertTrue("Skipped image should be released", skipped.asSkiaBitmap().isClosed)
         vm.close()
+    }
+
+    @Test
+    fun bitmapIsReleasedWhenReplacedAndOnClose() = runBlocking {
+        val vm = createViewModel()
+        vm.loadArchiveIfNeeded("/tmp/a.cbz")
+        val first = checkNotNull(vm.awaitImage().bitmap)
+        val imageOnScreen = checkNotNull(first.toSkiaImage())
+
+        vm.advanceOnce()
+        val second = checkNotNull(vm.awaitState { it.bitmap !== first }.bitmap)
+
+        awaitReleased(first)
+        assertNull(first.toSkiaImage())
+        assertFalse("The UI keeps its own image until it closes it", imageOnScreen.isClosed)
+        assertFalse(second.asSkiaBitmap().isClosed)
+        imageOnScreen.close()
+
+        vm.close()
+        awaitReleased(second)
+    }
+
+    private suspend fun awaitReleased(bitmap: ImageBitmap) = withTimeout(TIMEOUT_MS) {
+        while (!bitmap.asSkiaBitmap().isClosed) delay(5)
     }
 
     private suspend fun ViewerViewModel.awaitState(predicate: (ViewerUiState) -> Boolean): ViewerUiState =
@@ -304,6 +333,7 @@ class ViewerViewModelTest {
     ) : ArchiveImageDecoder {
         val firstDecodeStarted = CompletableDeferred<Unit>()
         val firstDecodeFinished = CompletableDeferred<Unit>()
+        val decoded = CopyOnWriteArrayList<ImageBitmap>()
 
         override fun decode(stream: java.io.InputStream, maxDimension: Int): ImageBitmap {
             val marker = stream.read()
@@ -314,7 +344,7 @@ class ViewerViewModelTest {
             } else {
                 Thread.sleep(secondDelayMs)
             }
-            return ImageBitmap(widthFor(marker), 1)
+            return ImageBitmap(widthFor(marker), 1).also { decoded += it }
         }
 
         companion object {

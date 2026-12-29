@@ -102,7 +102,7 @@ fun DroidShowDesktopWindow(
                     val bitmap = state.bitmap
                     if (bitmap != null) {
                         Image(
-                            bitmap = bitmap,
+                            painter = rememberArchiveImagePainter(bitmap),
                             contentDescription = "Archive image",
                             modifier = Modifier.fillMaxSize(),
                             contentScale = ContentScale.Fit
