@@ -18,6 +18,10 @@ This file captures practical knowledge learned while building and maintaining Dr
 - **Storage permission edge cases**:
   - `content://` URIs generally work with persisted URI grants.
   - Legacy `file://` handling requires `READ_EXTERNAL_STORAGE` on older SDKs (up to API 32 in this app logic).
+- **Saving the current image**:
+  - Copy the bytes from the archive, never the bitmap on screen, which may be scaled down.
+  - `ImageExporter` writes to `Download/Showlio` through `MediaStore`, which needs no permission. Android 9 and older write the file directly and need `WRITE_EXTERNAL_STORAGE`.
+  - Desktop asks where to save.
 - **Persistable URI permissions**:
   - Only call `takePersistableUriPermission` when persistable grant flags are present.
   - Use `runCatching` around grant persistence because providers can vary.

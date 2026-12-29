@@ -7,6 +7,7 @@ import desktopApp.archive.ArchiveReader
 import desktopApp.policy.ViewerDisplayMode
 import java.io.ByteArrayInputStream
 import java.io.IOException
+import java.nio.file.Files
 import java.nio.file.Path
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
@@ -18,6 +19,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -220,6 +222,40 @@ class ViewerViewModelTest {
 
         vm.close()
         awaitReleased(second)
+    }
+
+    @Test
+    fun savesTheFileOfTheImageOnScreen() = runBlocking {
+        val decoder = DelayedByMarkerDecoder(firstDelayMs = 0, secondDelayMs = 300)
+        val vm = createViewModel(decoder = decoder)
+        val target = Files.createTempDirectory("save").resolve("saved.jpg")
+        vm.loadArchiveIfNeeded("/tmp/a.cbz")
+        vm.awaitImage()
+
+        // The next image is loading, but the first one is still on screen.
+        vm.advanceOnce()
+        val state = vm.uiState.value
+        assertEquals(1, state.currentIndex)
+        vm.saveImage(state.displayedEntry!!, target)
+        vm.awaitState { it.saveMessage == "Saved saved.jpg" }
+
+        assertArrayEquals(byteArrayOf(0), Files.readAllBytes(target))
+        vm.awaitState { it.displayedEntry?.index == 1 }
+        vm.close()
+    }
+
+    @Test
+    fun failedSaveIsReportedUntilTheNextImage() = runBlocking {
+        val vm = createViewModel()
+        vm.loadArchiveIfNeeded("/tmp/a.cbz")
+        val entry = vm.awaitImage().displayedEntry!!
+
+        vm.saveImage(entry, Files.createTempDirectory("save").resolve("missing/saved.jpg"))
+        vm.awaitState { it.saveMessage == "Unable to save saved.jpg" }
+
+        vm.advanceOnce()
+        assertNull(vm.uiState.value.saveMessage)
+        vm.close()
     }
 
     private suspend fun awaitReleased(bitmap: ImageBitmap) = withTimeout(TIMEOUT_MS) {

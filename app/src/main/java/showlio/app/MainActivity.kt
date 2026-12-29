@@ -7,6 +7,7 @@ import android.os.Build
 import android.os.Bundle
 import android.view.View
 import android.widget.NumberPicker
+import android.widget.Toast
 import android.provider.OpenableColumns
 import showlio.app.ui.viewer.ViewerUiState
 import androidx.core.content.ContextCompat
@@ -21,6 +22,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.view.ViewCompat
+import androidx.core.view.isVisible
 import androidx.core.view.updatePadding
 import showlio.app.databinding.ActivityMainBinding
 import showlio.app.databinding.DialogSettingsBinding
@@ -54,6 +56,19 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+    /** The slideshow may move on while the permission is requested. */
+    private var pendingImageIndexToSave: Int? = null
+    private val writeStoragePermissionLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            val pendingIndex = pendingImageIndexToSave
+            pendingImageIndexToSave = null
+            if (!granted) {
+                showMessage(getString(R.string.error_save_permission_required))
+            } else if (pendingIndex != null) {
+                viewerViewModel.saveImage(pendingIndex)
+            }
+        }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         configureImmersiveMode()
@@ -65,9 +80,12 @@ class MainActivity : AppCompatActivity() {
             // would replace an archive the user has opened since.
             pendingArchiveUriForPermission =
                 savedInstanceState.getString(KEY_PENDING_ARCHIVE_URI)?.let(Uri::parse)
+            pendingImageIndexToSave =
+                savedInstanceState.getInt(KEY_PENDING_IMAGE_INDEX, -1).takeIf { it >= 0 }
         }
         bindClickListeners()
         observeUiState()
+        observeMessages()
     }
 
     override fun onStart() {
@@ -83,6 +101,7 @@ class MainActivity : AppCompatActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putString(KEY_PENDING_ARCHIVE_URI, pendingArchiveUriForPermission?.toString())
+        pendingImageIndexToSave?.let { outState.putInt(KEY_PENDING_IMAGE_INDEX, it) }
     }
 
     private fun configureImmersiveMode() {
@@ -129,6 +148,40 @@ class MainActivity : AppCompatActivity() {
         binding.slideshowButton.setOnClickListener {
             viewerViewModel.togglePlayback()
         }
+
+        binding.saveImageButton.setOnClickListener {
+            saveCurrentImage()
+        }
+    }
+
+    private fun saveCurrentImage() {
+        val index = viewerViewModel.uiState.value.currentIndex
+        if (hasSavePermission()) {
+            viewerViewModel.saveImage(index)
+        } else {
+            pendingImageIndexToSave = index
+            writeStoragePermissionLauncher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+        }
+    }
+
+    private fun hasSavePermission(): Boolean {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) return true
+        return ContextCompat.checkSelfPermission(
+            this,
+            Manifest.permission.WRITE_EXTERNAL_STORAGE
+        ) == PackageManager.PERMISSION_GRANTED
+    }
+
+    private fun observeMessages() {
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                viewerViewModel.messages.collect(::showMessage)
+            }
+        }
+    }
+
+    private fun showMessage(message: String) {
+        Toast.makeText(this, message, Toast.LENGTH_LONG).show()
     }
 
     private fun observeUiState() {
@@ -149,6 +202,7 @@ class MainActivity : AppCompatActivity() {
         renderLoading(state)
         renderPlaybackButton(state)
         binding.imageView.setImageBitmap(state.bitmap)
+        binding.saveImageButton.isVisible = state.bitmap != null
         binding.root.keepScreenOn = state.isPlaying
     }
 
@@ -302,6 +356,7 @@ class MainActivity : AppCompatActivity() {
     companion object {
         private const val DEFAULT_SLIDESHOW_INTERVAL_SECONDS = 3
         private const val KEY_PENDING_ARCHIVE_URI = "pending_archive_uri"
+        private const val KEY_PENDING_IMAGE_INDEX = "pending_image_index"
         private const val ARCHIVE_NAME_MAX_LENGTH = 40
         private const val ELLIPSIS = "…"
         private val ARCHIVE_MIME_TYPES = arrayOf(
