@@ -50,6 +50,9 @@ This file captures practical knowledge learned while building and maintaining Dr
   - ZIP/CBZ via commons-compress ZIP flows.
   - RAR/CBR via Junrar.
   - 7Z/CB7 via commons-compress + XZ dependency.
+- **Solid RAR and 7z archives**:
+  - A page can only be unpacked after all pages before it. `SolidEntryReader` keeps the archive open and saves the pages it passes in one temporary file (`EntrySpool`), so each page is unpacked once in any order.
+  - Closing a reader must not wait for unpacking in progress, because Android closes readers on the main thread.
 - **Error mapping discipline**:
   - Classify exceptions with `ArchiveFailure`, then map each reason to a user-facing string resource:
     - Unsupported archive type
