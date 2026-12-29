@@ -10,7 +10,7 @@ class RarArchiveReader(
 ) : DesktopArchiveReader {
 
     private val imageEntries by lazy {
-        Archive(archivePath.toFile()).use { archive ->
+        RarArchiveOpener.openForListing(archivePath.toFile()).use { archive ->
             archive.fileHeaders
                 .mapIndexedNotNull { index, header ->
                     if (header.isDirectory) {

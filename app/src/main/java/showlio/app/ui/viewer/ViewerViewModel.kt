@@ -31,6 +31,8 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlin.random.Random
+import desktopApp.archive.PasswordProtectedArchiveException
+import desktopApp.archive.UnsupportedArchiveFeatureException
 import desktopApp.policy.ViewerIndexSelector
 import desktopApp.policy.ViewerStatePolicy
 
@@ -440,7 +442,11 @@ class ViewerViewModel(
                 app.getString(R.string.error_unsupported_archive)
             }
 
-            hasCause(throwable) { it.javaClass.name.startsWith("com.github.junrar") } -> {
+            hasCause(throwable) { it is PasswordProtectedArchiveException } -> {
+                app.getString(R.string.error_password_protected)
+            }
+
+            hasCause(throwable) { it is UnsupportedArchiveFeatureException } -> {
                 app.getString(R.string.error_unsupported_rar)
             }
 
