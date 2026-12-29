@@ -60,7 +60,6 @@ dependencies {
     implementation("androidx.constraintlayout:constraintlayout:2.1.4")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.4")
     implementation("androidx.lifecycle:lifecycle-viewmodel-ktx:2.8.4")
-    implementation("androidx.datastore:datastore-preferences:1.1.1")
 
     implementation(project(":desktopApp-policy"))
     implementation(project(":desktopApp-archive"))
