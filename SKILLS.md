@@ -56,6 +56,7 @@ This file captures practical knowledge learned while building and maintaining Dr
 - **Error mapping discipline**:
   - Classify exceptions with `ArchiveFailure`, then map each reason to a user-facing string resource:
     - Unsupported archive type
+    - Password-protected archive
     - Unsupported RAR implementation/runtime issue
     - Permission/security failures
     - Corrupt/archive IO failures

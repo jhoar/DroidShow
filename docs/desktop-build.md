@@ -36,6 +36,8 @@ gradle --no-daemon :desktopApp:packageReleasePkg
 gradle --no-daemon :desktopApp:packageReleaseMsi
 ```
 
+Release builds are shrunk with ProGuard. It removes code that is only used by name, which the build does not notice, so after changing dependencies or `desktopApp/proguard-rules.pro`, open a ZIP, a RAR and a 7z file in the built app.
+
 To bypass ProGuard during troubleshooting/CI triage:
 
 ```bash
@@ -70,7 +72,8 @@ When enabling signing, inject secrets in CI and add the corresponding signing fl
 
 `.github/workflows/desktop-ci.yml` includes:
 
-- `shared-tests`: runs `:desktopApp-policy:test`, `:desktopApp-archive:test`, `:desktopApp-viewer:test`, `:desktopApp-ui:test` and `:desktopApp:test`
+- `shared-tests`: runs `:desktopApp-policy:test`, `:desktopApp-archive:test`, `:desktopApp-viewer:test`, `:desktopApp-ui:test` and `:desktopApp:test`, and checks that the ProGuard build works
 - `package-desktop` matrix:
   - `macos-latest` builds and uploads `.pkg`
   - `windows-latest` builds and uploads `.msi`
+  - both are built without ProGuard

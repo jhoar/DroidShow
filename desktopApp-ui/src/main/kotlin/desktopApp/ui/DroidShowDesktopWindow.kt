@@ -18,7 +18,6 @@ import androidx.compose.material.Button
 import androidx.compose.material.Checkbox
 import androidx.compose.material.MaterialTheme
 import androidx.compose.material.RadioButton
-import androidx.compose.material.Slider
 import androidx.compose.material.Text
 import androidx.compose.material.TextButton
 import androidx.compose.runtime.Composable
@@ -26,7 +25,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -38,7 +37,6 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
 import desktopApp.policy.ViewerDisplayMode
-import desktopApp.policy.ViewerStatePolicy
 import desktopApp.viewer.DesktopViewerController
 import desktopApp.viewer.ViewerUiState
 import java.awt.FileDialog
@@ -142,7 +140,7 @@ private fun SettingsDialog(
     onDismiss: () -> Unit,
     onApply: (Int, ViewerDisplayMode, Boolean) -> Unit
 ) {
-    var intervalSeconds by remember(initialIntervalSeconds) { mutableFloatStateOf(initialIntervalSeconds.toFloat()) }
+    var intervalSeconds by remember(initialIntervalSeconds) { mutableIntStateOf(initialIntervalSeconds) }
     var selectedMode by remember(initialDisplayMode) { mutableStateOf(initialDisplayMode) }
     var autoplayOnLoad by remember(initialAutoplayOnLoad) { mutableStateOf(initialAutoplayOnLoad) }
 
@@ -154,14 +152,8 @@ private fun SettingsDialog(
                 modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Text("Slideshow interval: ${intervalSeconds.toInt()} sec")
-                Slider(
-                    value = intervalSeconds,
-                    valueRange = ViewerStatePolicy.MIN_INTERVAL_SECONDS.toFloat()..
-                        ViewerStatePolicy.MAX_INTERVAL_SECONDS.toFloat(),
-                    onValueChange = { intervalSeconds = it },
-                    steps = ViewerStatePolicy.MAX_INTERVAL_SECONDS - ViewerStatePolicy.MIN_INTERVAL_SECONDS - 1
-                )
+                Text("Slideshow interval: $intervalSeconds sec")
+                IntervalSlider(seconds = intervalSeconds, onSecondsChange = { intervalSeconds = it })
 
                 Text("Display mode")
                 DisplayModeOption(
@@ -189,7 +181,7 @@ private fun SettingsDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = { onApply(intervalSeconds.toInt(), selectedMode, autoplayOnLoad) }) {
+            TextButton(onClick = { onApply(intervalSeconds, selectedMode, autoplayOnLoad) }) {
                 Text("Apply")
             }
         },
