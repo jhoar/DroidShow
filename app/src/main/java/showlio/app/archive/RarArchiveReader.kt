@@ -3,6 +3,7 @@ package showlio.app.archive
 import android.content.Context
 import android.net.Uri
 import com.github.junrar.Archive
+import desktopApp.archive.RarArchiveOpener
 import java.io.IOException
 import java.io.InputStream
 
@@ -14,7 +15,7 @@ class RarArchiveReader(
     private val archiveFile = ArchiveTempCache(context.applicationContext).getOrCreate(archiveUri, ".rar")
 
     private val imageEntries by lazy {
-        Archive(archiveFile).use { archive ->
+        RarArchiveOpener.openForListing(archiveFile).use { archive ->
             archive.fileHeaders
                 .mapIndexedNotNull { index, header ->
                     if (header.isDirectory) {

@@ -3,6 +3,8 @@ package desktopApp.viewer
 import desktopApp.archive.DesktopArchiveEntryRef
 import desktopApp.archive.DesktopArchiveReader
 import desktopApp.archive.DesktopArchiveReaderFactory
+import desktopApp.archive.PasswordProtectedArchiveException
+import desktopApp.archive.UnsupportedArchiveFeatureException
 import desktopApp.policy.ViewerDisplayMode
 import java.io.IOException
 import java.util.concurrent.CancellationException
@@ -405,6 +407,14 @@ class ViewerViewModel(
         return when {
             throwable is IllegalArgumentException && throwable.message?.contains("Unsupported archive type") == true -> {
                 "Unsupported archive format."
+            }
+
+            hasCause(throwable) { it is PasswordProtectedArchiveException } -> {
+                "Password-protected archives are not supported."
+            }
+
+            hasCause(throwable) { it is UnsupportedArchiveFeatureException } -> {
+                "This RAR archive uses a feature that is not supported."
             }
 
             hasCause(throwable) { it is SecurityException || it is java.nio.file.AccessDeniedException } -> {

@@ -36,6 +36,11 @@ android {
         jvmTarget = "17"
     }
 
+    sourceSets {
+        // Reuse the RAR archives of the shared archive module.
+        getByName("test").resources.srcDir("../desktopApp-archive/src/test/resources")
+    }
+
     buildFeatures {
         viewBinding = true
     }
@@ -58,7 +63,7 @@ dependencies {
     implementation("androidx.datastore:datastore-preferences:1.1.1")
     implementation("org.apache.commons:commons-compress:1.27.1")
     implementation("org.tukaani:xz:1.9")
-    implementation("com.github.junrar:junrar:7.5.5")
+    implementation("com.github.junrar:junrar:8.1.2")
 
     implementation(project(":desktopApp-policy"))
     implementation(project(":desktopApp-archive"))
