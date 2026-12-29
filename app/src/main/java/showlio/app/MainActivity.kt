@@ -56,9 +56,21 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         configureImmersiveMode()
         initializeBinding()
-        handleIncomingIntent(intent)
+        if (savedInstanceState == null) {
+            handleIncomingIntent(intent)
+        } else {
+            // The view model already holds the current archive; replaying the launch intent
+            // would replace an archive the user has opened since.
+            pendingArchiveUriForPermission =
+                savedInstanceState.getString(KEY_PENDING_ARCHIVE_URI)?.let(Uri::parse)
+        }
         bindClickListeners()
         observeUiState()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString(KEY_PENDING_ARCHIVE_URI, pendingArchiveUriForPermission?.toString())
     }
 
     private fun configureImmersiveMode() {
@@ -143,7 +155,6 @@ class MainActivity : AppCompatActivity() {
     private fun renderPlaybackButton(state: ViewerUiState) {
         val buttonState = MainActivityRenderPolicy.playbackButtonState(
             totalCount = state.totalCount,
-            hasBitmap = state.bitmap != null,
             isLoading = state.isLoading,
             isPlaying = state.isPlaying
         )
@@ -277,6 +288,7 @@ class MainActivity : AppCompatActivity() {
 
     companion object {
         private const val DEFAULT_SLIDESHOW_INTERVAL_SECONDS = 3
+        private const val KEY_PENDING_ARCHIVE_URI = "pending_archive_uri"
         private const val ARCHIVE_NAME_MAX_LENGTH = 40
         private const val ELLIPSIS = "…"
         private val ARCHIVE_MIME_TYPES = arrayOf(

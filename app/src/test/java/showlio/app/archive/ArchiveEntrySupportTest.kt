@@ -28,6 +28,16 @@ class ArchiveEntrySupportTest {
     }
 
     @Test
+    fun `isImageEntry rejects macOS metadata files`() {
+        assertFalse(ArchiveEntrySupport.isImageEntry("__MACOSX/chapter/._page.jpg"))
+        assertFalse(ArchiveEntrySupport.isImageEntry("__MACOSX/page.jpg"))
+        assertFalse(ArchiveEntrySupport.isImageEntry("chapter/._page.jpg"))
+        assertFalse(ArchiveEntrySupport.isImageEntry("chapter\\._page.jpg"))
+        assertTrue(ArchiveEntrySupport.isImageEntry("chapter/_page.jpg"))
+        assertTrue(ArchiveEntrySupport.isImageEntry("my__MACOSX/page.jpg"))
+    }
+
+    @Test
     fun `naturalPathComparator sorts numerically and case-insensitively`() {
         val sorted = listOf(
             "page10.jpg",

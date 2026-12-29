@@ -221,7 +221,7 @@ private fun DisplayModeOption(
 }
 
 private fun canControlPlayback(state: ViewerUiState): Boolean {
-    return state.totalCount > 0 && state.bitmap != null && !state.isLoading
+    return state.totalCount > 0 && !state.isLoading
 }
 
 private fun buildStatusText(state: ViewerUiState): String {

@@ -12,8 +12,18 @@ internal object ArchiveEntrySupport {
     }
 
     fun isImageEntry(path: String): Boolean {
+        if (isMacMetadata(path)) return false
         val extension = path.substringAfterLast('.', missingDelimiterValue = "").lowercase(Locale.US)
         return extension in imageExtensions
+    }
+
+    /**
+     * Finder stores resource forks as `__MACOSX/<dir>/._<name>`. They keep the original image
+     * extension but are not images. RAR entries may use backslash separators.
+     */
+    private fun isMacMetadata(path: String): Boolean {
+        val segments = path.split('/', '\\')
+        return segments.last().startsWith("._") || "__MACOSX" in segments
     }
 
     private fun naturalCompare(left: String, right: String): Int {

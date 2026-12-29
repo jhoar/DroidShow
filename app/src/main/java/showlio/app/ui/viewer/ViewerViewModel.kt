@@ -5,6 +5,7 @@ import android.graphics.BitmapFactory
 import android.graphics.ImageDecoder
 import android.net.Uri
 import android.os.Build
+import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
@@ -15,13 +16,19 @@ import showlio.app.archive.ArchiveReaderFactory
 import java.io.IOException
 import java.io.InputStream
 import java.nio.ByteBuffer
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlin.random.Random
 import desktopApp.policy.ViewerIndexSelector
@@ -37,12 +44,14 @@ class ViewerViewModel(
 
     private var imageEntries: List<ArchiveEntryRef> = emptyList()
     private var slideshowJob: Job? = null
+    private var archiveLoadJob: Job? = null
     private var loadingUri: Uri? = null
     private var randomOrder: IntArray = IntArray(0)
     private var positionByImageIndex: IntArray = IntArray(0)
     private var currentOrderPosition: Int = -1
     private var activeReaderUri: Uri? = null
     private var activeReader: ArchiveReader? = null
+    private val activeReaderMutex = Mutex()
 
     init {
         restoreSavedState()
@@ -107,50 +116,54 @@ class ViewerViewModel(
     }
 
     private fun loadArchive(uri: Uri, resetPosition: Boolean) {
+        // Cancelling both jobs guarantees nothing from the previous archive can reach uiState:
+        // they run on the main thread and cannot resume from withContext once cancelled.
+        archiveLoadJob?.cancel()
+        stopSlideshowLoop()
+        imageEntries = emptyList()
         loadingUri = uri
-        updateLoadingState(uri)
 
+        // Read the saved index before updateLoadingState, which overwrites it.
         val initialIndex = ViewerStatePolicy.initialIndexForLoad(
             resetPosition = resetPosition,
             savedIndex = savedStateHandle[KEY_CURRENT_INDEX] ?: 0
         )
+        updateLoadingState(uri)
         savedStateHandle[KEY_CURRENT_INDEX] = initialIndex
 
-        viewModelScope.launch {
-            val result = runCatching {
+        archiveLoadJob = viewModelScope.launch {
+            val entries = try {
                 withContext(Dispatchers.IO) {
-                    val reader = ensureActiveReader(uri)
-                    reader.listImageEntries()
+                    ensureActiveReader(uri).listImageEntries()
                 }
-            }
-
-            result.onSuccess { entries ->
-                loadingUri = null
-                imageEntries = entries
-                if (entries.isEmpty()) {
-                    clearContentWithError(
-                        message = getApplication<Application>().getString(R.string.error_no_images)
-                    )
-                    stopSlideshowLoop()
-                    return@onSuccess
-                }
-
-                val restoredIndex = ViewerStatePolicy.clampIndex(
-                    index = savedStateHandle[KEY_CURRENT_INDEX] ?: 0,
-                    lastIndex = entries.lastIndex
-                )
-                rebuildDisplayOrder(restoredIndex)
-                showEntry(restoredIndex)
-                if (_uiState.value.autoplayOnLoad && !_uiState.value.isPlaying) {
-                    setPlaying(playing = true, restartLoop = false)
-                }
-                restartSlideshowLoopIfNeeded()
-            }.onFailure { throwable ->
+            } catch (e: CancellationException) {
+                throw e
+            } catch (throwable: Throwable) {
                 closeActiveReader()
                 loadingUri = null
                 clearContentWithError(message = errorMessageFor(throwable))
-                stopSlideshowLoop()
+                return@launch
             }
+
+            loadingUri = null
+            imageEntries = entries
+            if (entries.isEmpty()) {
+                clearContentWithError(
+                    message = getApplication<Application>().getString(R.string.error_no_images)
+                )
+                return@launch
+            }
+
+            val restoredIndex = ViewerStatePolicy.clampIndex(
+                index = initialIndex,
+                lastIndex = entries.lastIndex
+            )
+            rebuildDisplayOrder(restoredIndex)
+            showEntry(restoredIndex)
+            if (_uiState.value.autoplayOnLoad && !_uiState.value.isPlaying) {
+                setPlaying(playing = true, restartLoop = false)
+            }
+            restartSlideshowLoopIfNeeded()
         }
     }
 
@@ -166,12 +179,16 @@ class ViewerViewModel(
         _uiState.value = _uiState.value.copy(
             archiveUri = uri,
             isLoading = uri != null,
+            currentIndex = 0,
+            totalCount = 0,
+            bitmap = null,
             errorMessage = null
         )
         syncSavedStateFromUiState()
     }
 
     private fun clearContentWithError(message: String, stopPlayback: Boolean = true) {
+        imageEntries = emptyList()
         _uiState.value = _uiState.value.copy(
             isLoading = false,
             isPlaying = if (stopPlayback) false else _uiState.value.isPlaying,
@@ -193,15 +210,23 @@ class ViewerViewModel(
         savedStateHandle[KEY_AUTOPLAY_ON_LOAD] = state.autoplayOnLoad
     }
 
+    /** An entry that cannot be read is reported in [ViewerUiState.errorMessage]; it never throws. */
     private suspend fun showEntry(index: Int) {
         if (imageEntries.isEmpty()) return
 
         val entry = imageEntries[index]
-        val bitmap = withContext(Dispatchers.IO) {
-            val reader = ensureActiveReader(entry.archiveUri)
-            reader.openEntryStream(entry).use { stream ->
-                decodeBitmap(stream)
+        val bitmap = try {
+            withContext(Dispatchers.IO) {
+                val reader = ensureActiveReader(entry.archiveUri)
+                reader.openEntryStream(entry).use { stream ->
+                    decodeBitmap(stream)
+                }
             }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (throwable: Throwable) {
+            Log.w(LOG_TAG, "Unable to show archive entry at index $index", throwable)
+            null
         }
 
         _uiState.value = _uiState.value.copy(
@@ -209,7 +234,11 @@ class ViewerViewModel(
             currentIndex = index,
             totalCount = imageEntries.size,
             bitmap = bitmap,
-            errorMessage = null
+            errorMessage = if (bitmap == null) {
+                getApplication<Application>().getString(R.string.error_unreadable_image)
+            } else {
+                null
+            }
         )
         savedStateHandle[KEY_CURRENT_INDEX] = index
     }
@@ -227,26 +256,42 @@ class ViewerViewModel(
             BitmapFactory.decodeStream(stream)
         }
 
-    private suspend fun ensureActiveReader(uri: Uri): ArchiveReader {
+    private suspend fun ensureActiveReader(uri: Uri): ArchiveReader = activeReaderMutex.withLock {
         val currentReader = activeReader
         if (currentReader != null && activeReaderUri == uri) {
-            return currentReader
+            return@withLock currentReader
         }
 
-        closeActiveReader()
+        closeActiveReaderLocked()
         val newReader = ArchiveReaderFactory.create(getApplication(), uri)
+        // Creating a reader can block for a long time; drop it if the load was cancelled meanwhile.
+        if (!currentCoroutineContext().isActive) {
+            newReader.close()
+            currentCoroutineContext().ensureActive()
+        }
         activeReader = newReader
         activeReaderUri = uri
-        return newReader
+        newReader
     }
 
     private fun closeActiveReader() {
+        // If locked, a cancelled load is still creating a reader and will close it itself.
+        if (!activeReaderMutex.tryLock()) return
+        try {
+            closeActiveReaderLocked()
+        } finally {
+            activeReaderMutex.unlock()
+        }
+    }
+
+    private fun closeActiveReaderLocked() {
         activeReader?.close()
         activeReader = null
         activeReaderUri = null
     }
 
     override fun onCleared() {
+        archiveLoadJob?.cancel()
         stopSlideshowLoop()
         closeActiveReader()
         super.onCleared()
@@ -376,6 +421,7 @@ class ViewerViewModel(
     }
 
     companion object {
+        private const val LOG_TAG = "ViewerViewModel"
         const val MIN_INTERVAL_SECONDS = 1
         const val MAX_INTERVAL_SECONDS = 30
         private const val DEFAULT_SLIDESHOW_INTERVAL_MS = 3_000L
