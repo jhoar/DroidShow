@@ -24,7 +24,7 @@ class RarArchiveReaderTest {
     @Test
     fun `reads all supported RAR variants out of order`() {
         for (name in listOf("rar4", "rar4-solid", "rar5", "rar5-solid")) {
-            RarArchiveReader(application, fixture(name)).use { reader ->
+            ArchiveReaderFactory.create(application, fixture(name)).use { reader ->
                 val entries = reader.listImageEntries()
                 assertEquals(name, 4, entries.size)
                 for (index in listOf(3, 0, 2, 1)) {

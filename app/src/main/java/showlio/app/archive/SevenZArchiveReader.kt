@@ -1,18 +1,16 @@
 package showlio.app.archive
 
-import android.content.Context
 import android.net.Uri
 import org.apache.commons.compress.archivers.sevenz.SevenZArchiveEntry
 import org.apache.commons.compress.archivers.sevenz.SevenZFile
+import java.io.File
 import java.io.IOException
 import java.io.InputStream
 
 class SevenZArchiveReader(
-    context: Context,
-    private val archiveUri: Uri
+    private val archiveUri: Uri,
+    private val archiveFile: File
 ) : ArchiveReader {
-
-    private val archiveFile = ArchiveTempCache(context.applicationContext).getOrCreate(archiveUri, ".7z")
 
     private data class SevenZEntryMetadata(
         val path: String,

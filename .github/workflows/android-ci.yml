@@ -37,6 +37,14 @@ jobs:
       - name: Lint Debug
         run: gradle --no-daemon lintDebug
 
+      # Robolectric downloads these during the tests, and one failed download fails the build.
+      - name: Cache Robolectric Android files
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ hashFiles('app/build.gradle.kts', 'app/src/test/**/*.kt') }}
+          restore-keys: robolectric-
+
       - name: Run unit tests
         run: gradle --no-daemon testDebugUnitTest
 

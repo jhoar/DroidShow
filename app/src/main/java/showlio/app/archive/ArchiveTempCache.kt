@@ -5,6 +5,7 @@ import android.net.Uri
 import android.provider.DocumentsContract
 import android.provider.OpenableColumns
 import android.util.Log
+import desktopApp.archive.ArchiveSignature
 import java.io.File
 import java.security.MessageDigest
 import java.util.Locale
@@ -20,12 +21,16 @@ internal class ArchiveTempCache(private val context: Context) {
         cleanupStaleFiles()
     }
 
-    fun getOrCreate(archiveUri: Uri, suffix: String): File {
+    /**
+     * Returns a local copy of the archive. [checkHeader] gets the first bytes before the rest is
+     * copied and may throw, so that a large file of another type is not copied in full.
+     */
+    fun getOrCreate(archiveUri: Uri, checkHeader: (ByteArray) -> Unit): File {
         cleanupStaleFiles()
 
         val metadata = resolveMetadata(archiveUri)
         val key = buildCacheKey(archiveUri, metadata)
-        val cacheFile = File(cacheDir, "$key$suffix")
+        val cacheFile = File(cacheDir, "$key$ARCHIVE_FILE_SUFFIX")
 
         synchronized(lock) {
             if (cacheFile.exists() && cacheFile.isFile) {
@@ -35,7 +40,7 @@ internal class ArchiveTempCache(private val context: Context) {
             }
 
             ArchiveTempCacheMetrics.recordMiss()
-            writeToCache(cacheFile, archiveUri)
+            writeToCache(cacheFile, archiveUri, checkHeader)
             evictIfNeeded(protectedFile = cacheFile)
             return cacheFile
         }
@@ -109,7 +114,7 @@ internal class ArchiveTempCache(private val context: Context) {
         }
     }
 
-    private fun writeToCache(targetFile: File, archiveUri: Uri) {
+    private fun writeToCache(targetFile: File, archiveUri: Uri, checkHeader: (ByteArray) -> Unit) {
         val tempFile = File(cacheDir, "${targetFile.name}.tmp")
         if (tempFile.exists()) {
             tempFile.delete()
@@ -119,7 +124,10 @@ internal class ArchiveTempCache(private val context: Context) {
             requireNotNull(context.contentResolver.openInputStream(archiveUri)) {
                 "Unable to open archive URI: $archiveUri"
             }.use { input ->
+                val header = ArchiveSignature.readHeader(input)
+                checkHeader(header)
                 tempFile.outputStream().use { output ->
+                    output.write(header)
                     input.copyTo(output)
                 }
             }
@@ -235,6 +243,7 @@ internal class ArchiveTempCache(private val context: Context) {
 
     private companion object {
         private const val CACHE_DIRECTORY_NAME = "archive-reader"
+        private const val ARCHIVE_FILE_SUFFIX = ".archive"
         private const val TEMP_FILE_SUFFIX = ".tmp"
         private const val LOG_TAG = "ArchiveTempCache"
         private val lock = Any()

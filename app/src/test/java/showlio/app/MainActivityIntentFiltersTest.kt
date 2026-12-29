@@ -9,6 +9,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.io.File
 
 @RunWith(RobolectricTestRunner::class)
 class MainActivityIntentFiltersTest {
@@ -104,6 +106,35 @@ class MainActivityIntentFiltersTest {
         }
 
         assertTrue(resolvesToMainActivity(intent))
+    }
+
+    @Test
+    @Config(sdk = [30, 35])
+    fun resolvesUntypedFilesOnlyByArchiveExtension() {
+        val archives = listOf("a.zip", "a.cbz", "a.rar", "a.cbr", "a.7z", "a.cb7", "A.CB7", "Vol. 1.5 v2.cbz")
+        val others = listOf("readme.txt", "movie.mp4", "zip", "a.zip.txt", "a.cbz2")
+        for (scheme in listOf("content://provider", "file://")) {
+            for (name in archives) {
+                assertTrue("$scheme $name", resolvesToMainActivity(viewIntent("$scheme/docs/$name", type = null)))
+            }
+            for (name in others) {
+                assertFalse("$scheme $name", resolvesToMainActivity(viewIntent("$scheme/docs/$name", type = null)))
+            }
+        }
+        assertTrue(resolvesToMainActivity(Intent(Intent.ACTION_VIEW, Uri.fromFile(File("/sdcard/a.cbz")))))
+    }
+
+    @Test
+    fun resolvesTypedArchives() {
+        assertTrue(resolvesToMainActivity(viewIntent("content://provider/docs/1", "application/x-cb7")))
+        assertTrue(resolvesToMainActivity(viewIntent("file:///sdcard/a.zip", "application/zip")))
+        assertFalse(resolvesToMainActivity(viewIntent("file:///sdcard/a.jpg", "image/jpeg")))
+    }
+
+    private fun viewIntent(uri: String, type: String?) = Intent(Intent.ACTION_VIEW).apply {
+        addCategory(Intent.CATEGORY_DEFAULT)
+        setDataAndType(Uri.parse(uri), type)
+        setPackage(context.packageName)
     }
 
     private fun resolvesToMainActivity(intent: Intent): Boolean {

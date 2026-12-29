@@ -5,22 +5,29 @@ import android.net.Uri
 import android.provider.DocumentsContract
 import android.provider.OpenableColumns
 import desktopApp.archive.ArchiveKind
+import desktopApp.archive.ArchiveSignature
 import desktopApp.archive.ArchiveTypeResolver
 import java.net.URLDecoder
 
 object ArchiveReaderFactory {
     fun create(context: Context, archiveUri: Uri): ArchiveReader {
-        val archiveType = resolveArchiveType(context, archiveUri)
-            ?: throw IllegalArgumentException("Unsupported archive type")
+        // The name decides only for files that do not start with a known signature.
+        fun kindOf(header: ByteArray): ArchiveKind =
+            ArchiveSignature.detect(header)
+                ?: resolveKindByName(context, archiveUri)
+                ?: throw IllegalArgumentException("Unsupported archive type")
 
-        return when (archiveType) {
-            ArchiveKind.ZIP -> ZipArchiveReader(context, archiveUri)
-            ArchiveKind.RAR -> RarArchiveReader(context, archiveUri)
-            ArchiveKind.SEVEN_Z -> SevenZArchiveReader(context, archiveUri)
+        val archiveFile = ArchiveTempCache(context.applicationContext)
+            .getOrCreate(archiveUri, checkHeader = { kindOf(it) })
+
+        return when (kindOf(archiveFile.inputStream().use(ArchiveSignature::readHeader))) {
+            ArchiveKind.ZIP -> ZipArchiveReader(archiveUri, archiveFile)
+            ArchiveKind.RAR -> RarArchiveReader(archiveUri, archiveFile)
+            ArchiveKind.SEVEN_Z -> SevenZArchiveReader(archiveUri, archiveFile)
         }
     }
 
-    private fun resolveArchiveType(context: Context, archiveUri: Uri): ArchiveKind? {
+    private fun resolveKindByName(context: Context, archiveUri: Uri): ArchiveKind? {
         val mimeType = context.contentResolver.getType(archiveUri)
         val nameCandidates = resolveNameCandidates(context, archiveUri)
 
