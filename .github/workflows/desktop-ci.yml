@@ -33,6 +33,10 @@ jobs:
         run: |
           gradle --no-daemon --continue :desktopApp-policy:test :desktopApp-archive:test :desktopApp-viewer:test :desktopApp-ui:test :desktopApp:test
 
+      # The installers are built without ProGuard, so nothing else notices if this stops working.
+      - name: Check that the ProGuard build works
+        run: gradle --no-daemon :desktopApp:proguardReleaseJars
+
       - name: Upload desktop shared test reports
         if: always()
         uses: actions/upload-artifact@v4
