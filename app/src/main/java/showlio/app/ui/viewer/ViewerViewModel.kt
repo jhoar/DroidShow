@@ -227,6 +227,7 @@ class ViewerViewModel(
 
         val archiveUri = _uiState.value.archiveUri ?: return
         val entry = imageEntries[index]
+        var errorMessageId = R.string.error_unreadable_image
         val bitmap = try {
             withContext(Dispatchers.IO) {
                 val reader = ensureActiveReader(archiveUri)
@@ -238,6 +239,9 @@ class ViewerViewModel(
             throw e
         } catch (throwable: Throwable) {
             Log.w(LOG_TAG, "Unable to show archive entry at index $index", throwable)
+            if (ArchiveFailure.of(throwable) == ArchiveFailure.PASSWORD_PROTECTED) {
+                errorMessageId = R.string.error_password_protected
+            }
             null
         }
 
@@ -246,11 +250,7 @@ class ViewerViewModel(
             currentIndex = index,
             totalCount = imageEntries.size,
             bitmap = bitmap,
-            errorMessage = if (bitmap == null) {
-                getApplication<Application>().getString(R.string.error_unreadable_image)
-            } else {
-                null
-            }
+            errorMessage = if (bitmap == null) getApplication<Application>().getString(errorMessageId) else null
         )
         savedStateHandle[KEY_CURRENT_INDEX] = index
     }

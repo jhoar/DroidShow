@@ -101,6 +101,22 @@ class ViewerViewModelLoadTest {
     }
 
     @Test
+    fun `encrypted 7z is reported as password-protected`() {
+        for (name in listOf("encrypted-files", "encrypted-headers")) {
+            val viewModel = ViewerViewModel(application, SavedStateHandle())
+            val fixture = checkNotNull(javaClass.getResource("/sevenz/$name.7z")) { "Missing fixture $name" }
+
+            viewModel.loadAndAwait(Uri.fromFile(File(fixture.toURI())))
+
+            assertEquals(
+                name,
+                application.getString(R.string.error_password_protected),
+                viewModel.uiState.value.errorMessage
+            )
+        }
+    }
+
+    @Test
     fun `restored state keeps the current position`() {
         val uri = zip("restore.zip", *Array(5) { "$it.png" to png() })
         val savedState = SavedStateHandle(mapOf("archive_uri" to uri.toString(), "current_index" to 3))
