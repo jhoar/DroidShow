@@ -29,6 +29,7 @@ This file captures practical knowledge learned while building and maintaining Dr
   - Keep `MainActivity` focused on view binding and rendering.
   - Move decision logic into policy helpers (`MainActivityRenderPolicy`, `MainActivityInsetsPolicy`, `ViewerStatePolicy`, `ViewerIndexSelector`).
   - This keeps business logic unit-testable without full UI harnesses.
+- **Settings persistence**: slideshow interval, display order and autoplay are kept in `SharedPreferences` (`ViewerSettingsStore`) so they survive closing the app. They are read synchronously because autoplay must be known when an archive finishes loading.
 - **State restoration**:
   - Persist key playback/viewer values in `SavedStateHandle` (archive URI, current index, playing flag, interval, display mode).
   - Rehydrate in `init` and conditionally reload archive when URI exists.
@@ -72,6 +73,7 @@ This file captures practical knowledge learned while building and maintaining Dr
   - Random: cycle through shuffled order; rebuild between rounds.
 - **Playback safety**:
   - Stop loop when no entries exist or when changing archive during playback.
+  - Suspend the loop while the activity is stopped, and keep the screen on only while playing.
 
 ## 7) Test strategy skills
 - **Unit-first with policy classes**:
@@ -100,7 +102,6 @@ This file captures practical knowledge learned while building and maintaining Dr
 
 ## 10) Known extension points for future work
 - Add explicit zoom/pan gestures and page scrubber.
-- Add persisted app settings via DataStore (dependency already present).
 - Add cached bitmap decode/downsampling for large pages.
 - Expand archive/password handling and better RAR feature detection.
 - Introduce instrumentation tests for real provider URI scenarios.

@@ -68,6 +68,16 @@ class MainActivity : AppCompatActivity() {
         observeUiState()
     }
 
+    override fun onStart() {
+        super.onStart()
+        viewerViewModel.setSlideshowSuspended(false)
+    }
+
+    override fun onStop() {
+        viewerViewModel.setSlideshowSuspended(true)
+        super.onStop()
+    }
+
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putString(KEY_PENDING_ARCHIVE_URI, pendingArchiveUriForPermission?.toString())
@@ -137,6 +147,7 @@ class MainActivity : AppCompatActivity() {
         renderLoading(state)
         renderPlaybackButton(state)
         binding.imageView.setImageBitmap(state.bitmap)
+        binding.root.keepScreenOn = state.isPlaying
     }
 
     private fun buildPositionText(state: ViewerUiState): String {
