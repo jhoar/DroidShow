@@ -42,6 +42,13 @@ class DesktopMainTest {
     }
 
     @Test
+    fun `tryResolveFileUrl decodes existing escapes next to unencoded characters`() {
+        assertEquals("日本 vol 1.zip", tryResolveFileUrl("file:///tmp/日本%20vol 1.zip")?.fileName?.toString())
+        assertEquals("100%.zip", tryResolveFileUrl("file:///tmp/100%.zip")?.fileName?.toString())
+        assertEquals("a#b.zip", tryResolveFileUrl("file:///tmp/a#b.zip")?.fileName?.toString())
+    }
+
+    @Test
     fun `resolveProcessArgs returns jvm args unchanged on non-Windows platforms`() {
         val jvmArgs = arrayOf("/tmp/日本語.zip")
         val result = resolveProcessArgs(jvmArgs)
