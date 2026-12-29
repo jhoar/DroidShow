@@ -5,8 +5,11 @@ import android.net.Uri
 import android.provider.DocumentsContract
 import android.provider.OpenableColumns
 import desktopApp.archive.ArchiveKind
+import desktopApp.archive.ArchiveReader
 import desktopApp.archive.ArchiveSignature
 import desktopApp.archive.ArchiveTypeResolver
+import desktopApp.archive.UnsupportedArchiveTypeException
+import desktopApp.archive.createReader
 import java.net.URLDecoder
 
 object ArchiveReaderFactory {
@@ -15,16 +18,13 @@ object ArchiveReaderFactory {
         fun kindOf(header: ByteArray): ArchiveKind =
             ArchiveSignature.detect(header)
                 ?: resolveKindByName(context, archiveUri)
-                ?: throw IllegalArgumentException("Unsupported archive type")
+                ?: throw UnsupportedArchiveTypeException()
 
         val archiveFile = ArchiveTempCache(context.applicationContext)
             .getOrCreate(archiveUri, checkHeader = { kindOf(it) })
 
-        return when (kindOf(archiveFile.inputStream().use(ArchiveSignature::readHeader))) {
-            ArchiveKind.ZIP -> ZipArchiveReader(archiveUri, archiveFile)
-            ArchiveKind.RAR -> RarArchiveReader(archiveUri, archiveFile)
-            ArchiveKind.SEVEN_Z -> SevenZArchiveReader(archiveUri, archiveFile)
-        }
+        return kindOf(archiveFile.inputStream().use(ArchiveSignature::readHeader))
+            .createReader(archiveFile.toPath())
     }
 
     private fun resolveKindByName(context: Context, archiveUri: Uri): ArchiveKind? {

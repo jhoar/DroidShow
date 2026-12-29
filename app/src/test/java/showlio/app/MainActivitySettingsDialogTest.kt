@@ -4,13 +4,14 @@ import android.view.ContextThemeWrapper
 import android.view.LayoutInflater
 import android.widget.NumberPicker
 import androidx.test.core.app.ApplicationProvider
+import desktopApp.policy.ViewerDisplayMode
+import desktopApp.policy.ViewerStatePolicy
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import showlio.app.databinding.DialogSettingsBinding
-import showlio.app.ui.viewer.ViewerUiState
 import showlio.app.ui.viewer.ViewerViewModel
 
 @RunWith(RobolectricTestRunner::class)
@@ -23,14 +24,14 @@ class MainActivitySettingsDialogTest {
 
         activity.invokeConfigureIntervalPicker(picker = picker, intervalSeconds = Int.MAX_VALUE)
 
-        assertEquals(ViewerViewModel.MIN_INTERVAL_SECONDS, picker.minValue)
-        assertEquals(ViewerViewModel.MAX_INTERVAL_SECONDS, picker.maxValue)
+        assertEquals(ViewerStatePolicy.MIN_INTERVAL_SECONDS, picker.minValue)
+        assertEquals(ViewerStatePolicy.MAX_INTERVAL_SECONDS, picker.maxValue)
         assertEquals(NumberPicker.FOCUS_BLOCK_DESCENDANTS, picker.descendantFocusability)
-        assertEquals(ViewerViewModel.MAX_INTERVAL_SECONDS, picker.value)
+        assertEquals(ViewerStatePolicy.MAX_INTERVAL_SECONDS, picker.value)
 
         activity.invokeConfigureIntervalPicker(picker = picker, intervalSeconds = Int.MIN_VALUE)
 
-        assertEquals(ViewerViewModel.MIN_INTERVAL_SECONDS, picker.value)
+        assertEquals(ViewerStatePolicy.MIN_INTERVAL_SECONDS, picker.value)
     }
 
     @Test
@@ -38,8 +39,8 @@ class MainActivitySettingsDialogTest {
         val activity = MainActivity()
         val binding = DialogSettingsBinding.inflate(LayoutInflater.from(themedContext()))
 
-        val randomId = activity.invokeCheckedIdForMode(binding, ViewerUiState.DisplayMode.RANDOM)
-        val sequentialId = activity.invokeCheckedIdForMode(binding, ViewerUiState.DisplayMode.SEQUENTIAL)
+        val randomId = activity.invokeCheckedIdForMode(binding, ViewerDisplayMode.RANDOM)
+        val sequentialId = activity.invokeCheckedIdForMode(binding, ViewerDisplayMode.SEQUENTIAL)
 
         assertEquals(binding.displayModeRandom.id, randomId)
         assertEquals(binding.displayModeSequential.id, sequentialId)
@@ -53,7 +54,7 @@ class MainActivitySettingsDialogTest {
 
         val mode = activity.invokeModeFromSelection(binding)
 
-        assertEquals(ViewerUiState.DisplayMode.RANDOM, mode)
+        assertEquals(ViewerDisplayMode.RANDOM, mode)
     }
 
     @Test
@@ -64,7 +65,7 @@ class MainActivitySettingsDialogTest {
 
         val mode = activity.invokeModeFromSelection(binding)
 
-        assertEquals(ViewerUiState.DisplayMode.SEQUENTIAL, mode)
+        assertEquals(ViewerDisplayMode.SEQUENTIAL, mode)
     }
 
     @Test
@@ -90,23 +91,23 @@ class MainActivitySettingsDialogTest {
 
     private fun MainActivity.invokeCheckedIdForMode(
         binding: DialogSettingsBinding,
-        mode: ViewerUiState.DisplayMode
+        mode: ViewerDisplayMode
     ): Int {
         val method = MainActivity::class.java.getDeclaredMethod(
             "checkedIdForMode",
             DialogSettingsBinding::class.java,
-            ViewerUiState.DisplayMode::class.java
+            ViewerDisplayMode::class.java
         )
         method.isAccessible = true
         return method.invoke(this, binding, mode) as Int
     }
 
-    private fun MainActivity.invokeModeFromSelection(binding: DialogSettingsBinding): ViewerUiState.DisplayMode {
+    private fun MainActivity.invokeModeFromSelection(binding: DialogSettingsBinding): ViewerDisplayMode {
         val method = MainActivity::class.java.getDeclaredMethod(
             "modeFromSelection",
             DialogSettingsBinding::class.java
         )
         method.isAccessible = true
-        return method.invoke(this, binding) as ViewerUiState.DisplayMode
+        return method.invoke(this, binding) as ViewerDisplayMode
     }
 }

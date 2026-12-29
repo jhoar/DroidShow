@@ -8,6 +8,7 @@ import android.view.View
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ApplicationProvider
+import desktopApp.policy.ViewerDisplayMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -35,13 +36,13 @@ class ViewerSlideshowTest {
     fun `settings survive a new process`() {
         val first = ViewerViewModel(application, SavedStateHandle())
         first.setSlideshowIntervalSeconds(12)
-        first.setDisplayMode(ViewerUiState.DisplayMode.RANDOM)
+        first.setDisplayMode(ViewerDisplayMode.RANDOM)
         first.setAutoplayOnLoad(true)
 
         val second = ViewerViewModel(application, SavedStateHandle())
 
         assertEquals(12_000L, second.uiState.value.slideshowIntervalMs)
-        assertEquals(ViewerUiState.DisplayMode.RANDOM, second.uiState.value.displayMode)
+        assertEquals(ViewerDisplayMode.RANDOM, second.uiState.value.displayMode)
         assertTrue(second.uiState.value.autoplayOnLoad)
     }
 
@@ -78,7 +79,7 @@ class ViewerSlideshowTest {
     fun `random order skips no image when suspended while the next one loads`() {
         val imageCount = 5
         val viewModel = playingViewModel(imageCount)
-        viewModel.setDisplayMode(ViewerUiState.DisplayMode.RANDOM)
+        viewModel.setDisplayMode(ViewerDisplayMode.RANDOM)
         val shown = mutableListOf(viewModel.uiState.value.currentIndex)
 
         while (shown.size < imageCount) {

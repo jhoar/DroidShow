@@ -1,13 +1,13 @@
 package desktopApp.viewer
 
 import androidx.compose.ui.graphics.ImageBitmap
-import desktopApp.archive.DesktopArchiveEntryRef
-import desktopApp.archive.DesktopArchiveReader
+import desktopApp.archive.ArchiveEntryRef
+import desktopApp.archive.ArchiveFailure
+import desktopApp.archive.ArchiveReader
 import desktopApp.archive.DesktopArchiveReaderFactory
-import desktopApp.archive.PasswordProtectedArchiveException
-import desktopApp.archive.UnsupportedArchiveFeatureException
 import desktopApp.policy.ViewerDisplayMode
-import java.io.IOException
+import desktopApp.policy.ViewerStatePolicy
+import desktopApp.policy.ViewerTraversal
 import java.util.concurrent.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -25,24 +25,22 @@ import kotlin.random.Random
 
 class ViewerViewModel(
     private val persistence: ViewerPersistence = PreferencesViewerPersistence(),
-    private val readerFactory: (String) -> DesktopArchiveReader = DesktopArchiveReaderFactory::create,
+    private val readerFactory: (String) -> ArchiveReader = DesktopArchiveReaderFactory::create,
     private val imageDecoder: ArchiveImageDecoder = DefaultArchiveImageDecoder(),
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
-    private val randomInt: (Int) -> Int = Random.Default::nextInt,
+    randomInt: (Int) -> Int = Random.Default::nextInt,
     private val maxBitmapDimension: Int = DEFAULT_MAX_BITMAP_DIMENSION
 ) {
 
     private val _uiState = MutableStateFlow(ViewerUiState())
     val uiState: StateFlow<ViewerUiState> = _uiState.asStateFlow()
 
-    private var imageEntries: List<DesktopArchiveEntryRef> = emptyList()
+    private val traversal = ViewerTraversal(randomInt)
+    private var imageEntries: List<ArchiveEntryRef> = emptyList()
     private var slideshowJob: Job? = null
     private var loadingPath: String? = null
-    private var randomOrder: IntArray = IntArray(0)
-    private var positionByImageIndex: IntArray = IntArray(0)
-    private var currentOrderPosition: Int = -1
     private var activeReaderPath: String? = null
-    private var activeReader: DesktopArchiveReader? = null
+    private var activeReader: ArchiveReader? = null
     private val activeReaderMutex = Mutex()
     private var imageLoadJob: Job? = null
     @Volatile
@@ -56,10 +54,10 @@ class ViewerViewModel(
 
     fun loadArchiveIfNeeded(path: String?) {
         val shouldLoad = ViewerStatePolicy.shouldStartArchiveLoad(
-            requestedPath = path,
-            currentPath = _uiState.value.archivePath,
+            requestedArchive = path,
+            currentArchive = _uiState.value.archivePath,
             hasLoadedEntries = imageEntries.isNotEmpty(),
-            loadingPath = loadingPath
+            loadingArchive = loadingPath
         )
         if (!shouldLoad || path == null) return
 
@@ -90,9 +88,8 @@ class ViewerViewModel(
     fun setDisplayMode(displayMode: ViewerDisplayMode) {
         if (_uiState.value.displayMode == displayMode) return
 
-        val currentIndex = _uiState.value.currentIndex
         updateState { it.copy(displayMode = displayMode) }
-        rebuildDisplayOrder(currentIndex)
+        traversal.reset()
         syncPersistenceFromState()
         restartSlideshowLoopIfNeeded()
     }
@@ -105,7 +102,7 @@ class ViewerViewModel(
 
     fun advanceOnce() {
         if (imageEntries.isEmpty()) return
-        val nextIndex = nextIndexForMode(_uiState.value.currentIndex)
+        val nextIndex = nextIndex()
         showEntry(nextIndex)
     }
 
@@ -149,7 +146,7 @@ class ViewerViewModel(
                 }
 
                 val restoredIndex = ViewerStatePolicy.clampIndex(_uiState.value.currentIndex, entries.lastIndex)
-                rebuildDisplayOrder(restoredIndex)
+                traversal.reset()
                 showEntry(restoredIndex)
                 if (_uiState.value.autoplayOnLoad && !_uiState.value.isPlaying) {
                     setPlaying(playing = true, restartLoop = false)
@@ -277,7 +274,7 @@ class ViewerViewModel(
         }
     }
 
-    private suspend fun ensureActiveReader(path: String): DesktopArchiveReader = activeReaderMutex.withLock {
+    private suspend fun ensureActiveReader(path: String): ArchiveReader = activeReaderMutex.withLock {
         val currentReader = activeReader
         if (currentReader != null && activeReaderPath == path) return@withLock currentReader
 
@@ -313,70 +310,15 @@ class ViewerViewModel(
                 if (!_uiState.value.isPlaying || imageEntries.isEmpty()) break
                 delay(_uiState.value.slideshowIntervalMs)
                 if (!_uiState.value.isPlaying || imageEntries.isEmpty()) break
-                val nextIndex = nextIndexForMode(_uiState.value.currentIndex)
+                val nextIndex = nextIndex()
                 showEntry(nextIndex)
             }
         }
     }
 
-    private fun nextIndexForMode(currentIndex: Int): Int {
-        if (imageEntries.isEmpty()) return 0
-        return when (_uiState.value.displayMode) {
-            ViewerDisplayMode.SEQUENTIAL -> ViewerIndexSelector.nextSequentialIndex(currentIndex, imageEntries.size)
-            ViewerDisplayMode.RANDOM -> nextRandomIndex(currentIndex)
-        }
-    }
-
-    private fun nextRandomIndex(currentIndex: Int): Int {
-        ensureRandomDisplayOrder(currentIndex)
-        val nextOrderPosition = nextRandomOrderPosition(currentOrderPosition, currentIndex)
-        currentOrderPosition = nextOrderPosition
-        return ViewerIndexSelector.resolveRandomImageIndex(randomOrder, nextOrderPosition, currentIndex)
-    }
-
-    private fun ensureRandomDisplayOrder(currentIndex: Int) {
-        if (!hasExpectedRandomTraversalShape()) rebuildDisplayOrder(currentIndex)
-    }
-
-    private fun hasExpectedRandomTraversalShape(): Boolean {
-        if (_uiState.value.displayMode != ViewerDisplayMode.RANDOM) return false
-        val totalCount = imageEntries.size
-        if (totalCount == 0) return false
-        if (randomOrder.size != totalCount || positionByImageIndex.size != totalCount) return false
-        return currentOrderPosition in 0 until totalCount
-    }
-
-    private fun nextRandomOrderPosition(currentOrderPosition: Int, currentIndex: Int): Int {
-        if (ViewerIndexSelector.shouldRebuildRandomOrder(currentOrderPosition, randomOrder.lastIndex)) {
-            rebuildDisplayOrder(currentIndex)
-            return ViewerIndexSelector.nextRandomOrderPosition(this.currentOrderPosition)
-        }
-        return ViewerIndexSelector.nextRandomOrderPosition(currentOrderPosition)
-    }
-
-    private fun rebuildDisplayOrder(currentIndex: Int) {
-        if (imageEntries.isEmpty()) {
-            randomOrder = IntArray(0)
-            positionByImageIndex = IntArray(0)
-            currentOrderPosition = -1
-            return
-        }
-
-        if (_uiState.value.displayMode == ViewerDisplayMode.RANDOM) {
-            val traversalState = ViewerIndexSelector.rebuildRandomTraversalState(
-                totalCount = imageEntries.size,
-                currentIndex = currentIndex,
-                randomInt = randomInt
-            )
-            randomOrder = traversalState.order
-            positionByImageIndex = traversalState.positionByImageIndex
-            currentOrderPosition = traversalState.currentOrderPosition
-            return
-        }
-
-        randomOrder = IntArray(imageEntries.size) { it }
-        positionByImageIndex = IntArray(imageEntries.size) { it }
-        currentOrderPosition = currentIndex.coerceIn(0, imageEntries.lastIndex)
+    private fun nextIndex(): Int {
+        val state = _uiState.value
+        return traversal.nextIndex(state.currentIndex, imageEntries.size, state.displayMode)
     }
 
     private fun stopSlideshowLoop() {
@@ -433,39 +375,13 @@ class ViewerViewModel(
         }
     }
 
-    private fun errorMessageFor(throwable: Throwable): String {
-        return when {
-            throwable is IllegalArgumentException && throwable.message?.contains("Unsupported archive type") == true -> {
-                "Unsupported archive format."
-            }
-
-            hasCause(throwable) { it is PasswordProtectedArchiveException } -> {
-                "Password-protected archives are not supported."
-            }
-
-            hasCause(throwable) { it is UnsupportedArchiveFeatureException } -> {
-                "This RAR archive uses a feature that is not supported."
-            }
-
-            hasCause(throwable) { it is SecurityException || it is java.nio.file.AccessDeniedException } -> {
-                "Permission denied or unable to read archive."
-            }
-
-            hasCause(throwable) { it is IOException } -> {
-                "Archive appears to be corrupt."
-            }
-
-            else -> "Unable to open archive."
-        }
-    }
-
-    private fun hasCause(throwable: Throwable, predicate: (Throwable) -> Boolean): Boolean {
-        var current: Throwable? = throwable
-        while (current != null) {
-            if (predicate(current)) return true
-            current = current.cause
-        }
-        return false
+    private fun errorMessageFor(throwable: Throwable): String = when (ArchiveFailure.of(throwable)) {
+        ArchiveFailure.UNSUPPORTED_TYPE -> "Unsupported archive format."
+        ArchiveFailure.PASSWORD_PROTECTED -> "Password-protected archives are not supported."
+        ArchiveFailure.UNSUPPORTED_FEATURE -> "This RAR archive uses a feature that is not supported."
+        ArchiveFailure.ACCESS_DENIED -> "Permission denied or unable to read archive."
+        ArchiveFailure.CORRUPT -> "Archive appears to be corrupt."
+        ArchiveFailure.OTHER -> "Unable to open archive."
     }
 
     companion object {

@@ -11,19 +11,19 @@ class ViewerStatePolicyTest {
     fun `shouldStartArchiveLoad returns false for null or blank requested uri`() {
         assertFalse(
             ViewerStatePolicy.shouldStartArchiveLoad(
-                requestedUri = null,
-                currentUri = "content://archive.cbz",
+                requestedArchive = null,
+                currentArchive = "content://archive.cbz",
                 hasLoadedEntries = true,
-                loadingUri = null
+                loadingArchive = null
             )
         )
 
         assertFalse(
             ViewerStatePolicy.shouldStartArchiveLoad(
-                requestedUri = "",
-                currentUri = null,
+                requestedArchive = "",
+                currentArchive = null,
                 hasLoadedEntries = false,
-                loadingUri = null
+                loadingArchive = null
             )
         )
     }
@@ -32,10 +32,10 @@ class ViewerStatePolicyTest {
     fun `shouldStartArchiveLoad prevents duplicate load when same uri already loaded`() {
         assertFalse(
             ViewerStatePolicy.shouldStartArchiveLoad(
-                requestedUri = "content://archive.cbz",
-                currentUri = "content://archive.cbz",
+                requestedArchive = "content://archive.cbz",
+                currentArchive = "content://archive.cbz",
                 hasLoadedEntries = true,
-                loadingUri = null
+                loadingArchive = null
             )
         )
     }
@@ -44,10 +44,10 @@ class ViewerStatePolicyTest {
     fun `shouldStartArchiveLoad prevents duplicate load while same uri is in-flight`() {
         assertFalse(
             ViewerStatePolicy.shouldStartArchiveLoad(
-                requestedUri = "content://archive.cbz",
-                currentUri = "content://archive.cbz",
+                requestedArchive = "content://archive.cbz",
+                currentArchive = "content://archive.cbz",
                 hasLoadedEntries = false,
-                loadingUri = "content://archive.cbz"
+                loadingArchive = "content://archive.cbz"
             )
         )
     }
@@ -56,19 +56,19 @@ class ViewerStatePolicyTest {
     fun `shouldStartArchiveLoad allows first load and uri switches`() {
         assertTrue(
             ViewerStatePolicy.shouldStartArchiveLoad(
-                requestedUri = "content://archive.cbz",
-                currentUri = null,
+                requestedArchive = "content://archive.cbz",
+                currentArchive = null,
                 hasLoadedEntries = false,
-                loadingUri = null
+                loadingArchive = null
             )
         )
 
         assertTrue(
             ViewerStatePolicy.shouldStartArchiveLoad(
-                requestedUri = "content://new.cbz",
-                currentUri = "content://old.cbz",
+                requestedArchive = "content://new.cbz",
+                currentArchive = "content://old.cbz",
                 hasLoadedEntries = true,
-                loadingUri = null
+                loadingArchive = null
             )
         )
     }
@@ -77,24 +77,24 @@ class ViewerStatePolicyTest {
     fun `shouldStopPlaybackForNewArchive only stops when playback is active and uri changes`() {
         assertFalse(
             ViewerStatePolicy.shouldStopPlaybackForNewArchive(
-                requestedUri = "content://new.cbz",
-                currentUri = "content://old.cbz",
+                requestedArchive = "content://new.cbz",
+                currentArchive = "content://old.cbz",
                 isPlaying = false
             )
         )
 
         assertFalse(
             ViewerStatePolicy.shouldStopPlaybackForNewArchive(
-                requestedUri = "content://same.cbz",
-                currentUri = "content://same.cbz",
+                requestedArchive = "content://same.cbz",
+                currentArchive = "content://same.cbz",
                 isPlaying = true
             )
         )
 
         assertTrue(
             ViewerStatePolicy.shouldStopPlaybackForNewArchive(
-                requestedUri = "content://new.cbz",
-                currentUri = "content://old.cbz",
+                requestedArchive = "content://new.cbz",
+                currentArchive = "content://old.cbz",
                 isPlaying = true
             )
         )

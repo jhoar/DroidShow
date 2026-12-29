@@ -1,9 +1,9 @@
-package showlio.app.archive
+package desktopApp.archive
 
-import android.net.Uri
+import java.nio.file.Path
 
 data class ArchiveEntryRef(
-    val archiveUri: Uri,
+    val archivePath: Path,
     val entryPath: String,
     val compressedSize: Long,
     val uncompressedSize: Long,

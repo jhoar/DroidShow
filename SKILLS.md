@@ -27,8 +27,12 @@ This file captures practical knowledge learned while building and maintaining Dr
 ## 3) Architecture and state-management skills
 - **MVVM with policy extraction**:
   - Keep `MainActivity` focused on view binding and rendering.
-  - Move decision logic into policy helpers (`MainActivityRenderPolicy`, `MainActivityInsetsPolicy`, `ViewerStatePolicy`, `ViewerIndexSelector`).
+  - Move decision logic into policy helpers (`MainActivityRenderPolicy`, `MainActivityInsetsPolicy`, `ViewerStatePolicy`, `ViewerTraversal`).
   - This keeps business logic unit-testable without full UI harnesses.
+- **Code shared with the desktop app** (despite the `desktopApp-` names, the Android app uses these modules too):
+  - `desktopApp-archive`: archive readers, type detection, entry filtering and sorting, and the reasons a read can fail (`ArchiveFailure`).
+  - `desktopApp-policy`: viewer rules and slideshow order.
+  - Each app keeps only what is specific to it: Android opens links through `ArchiveReaderFactory` and `ArchiveTempCache`, desktop opens paths through `DesktopArchiveReaderFactory`, and each has its own message texts.
 - **Settings persistence**: slideshow interval, display order and autoplay are kept in `SharedPreferences` (`ViewerSettingsStore`) so they survive closing the app. They are read synchronously because autoplay must be known when an archive finishes loading.
 - **State restoration**:
   - Persist key playback/viewer values in `SavedStateHandle` (archive URI, current index, playing flag, interval, display mode).
@@ -47,7 +51,7 @@ This file captures practical knowledge learned while building and maintaining Dr
   - RAR/CBR via Junrar.
   - 7Z/CB7 via commons-compress + XZ dependency.
 - **Error mapping discipline**:
-  - Map technical exceptions into user-facing string resources:
+  - Classify exceptions with `ArchiveFailure`, then map each reason to a user-facing string resource:
     - Unsupported archive type
     - Unsupported RAR implementation/runtime issue
     - Permission/security failures

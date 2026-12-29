@@ -38,8 +38,8 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
 import desktopApp.policy.ViewerDisplayMode
+import desktopApp.policy.ViewerStatePolicy
 import desktopApp.viewer.DesktopViewerController
-import desktopApp.viewer.ViewerStatePolicy
 import desktopApp.viewer.ViewerUiState
 import java.awt.FileDialog
 import java.nio.file.Path
