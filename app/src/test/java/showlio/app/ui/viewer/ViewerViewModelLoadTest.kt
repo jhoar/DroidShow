@@ -90,21 +90,14 @@ class ViewerViewModelLoadTest {
     }
 
     @Test
-    fun `encrypted zip is reported as unreadable`() {
-        val viewModel = ViewerViewModel(application, SavedStateHandle())
-        val uri = zip("encrypted.zip", "1.png" to png())
-        markEncrypted(File(uri.path!!))
-
-        viewModel.loadAndAwait(uri)
-
-        assertEquals(unreadableImageMessage(), viewModel.uiState.value.errorMessage)
-    }
-
-    @Test
-    fun `encrypted 7z is reported as password-protected`() {
-        for (name in listOf("encrypted-files", "encrypted-headers")) {
+    fun `encrypted ZIP and 7z files are reported as password-protected`() {
+        val fixtures = listOf(
+            "zip/encrypted-zipcrypto.zip", "zip/encrypted-aes.zip",
+            "sevenz/encrypted-files.7z", "sevenz/encrypted-headers.7z"
+        )
+        for (name in fixtures) {
             val viewModel = ViewerViewModel(application, SavedStateHandle())
-            val fixture = checkNotNull(javaClass.getResource("/sevenz/$name.7z")) { "Missing fixture $name" }
+            val fixture = checkNotNull(javaClass.getResource("/$name")) { "Missing fixture $name" }
 
             viewModel.loadAndAwait(Uri.fromFile(File(fixture.toURI())))
 
@@ -197,21 +190,6 @@ class ViewerViewModelLoadTest {
             }
         }
         return Uri.fromFile(file)
-    }
-
-    /** Sets the "encrypted" general purpose flag in every local and central header. */
-    private fun markEncrypted(file: File) {
-        val bytes = file.readBytes()
-        for (i in 0..bytes.size - 10) {
-            if (bytes[i] != 'P'.code.toByte() || bytes[i + 1] != 'K'.code.toByte()) continue
-            val flagOffset = when {
-                bytes[i + 2].toInt() == 3 && bytes[i + 3].toInt() == 4 -> 6
-                bytes[i + 2].toInt() == 1 && bytes[i + 3].toInt() == 2 -> 8
-                else -> continue
-            }
-            bytes[i + flagOffset] = (bytes[i + flagOffset].toInt() or 1).toByte()
-        }
-        file.writeBytes(bytes)
     }
 
     private fun png(): ByteArray = Bitmap.createBitmap(PNG_SIZE, PNG_SIZE, Bitmap.Config.ARGB_8888).toPng()
