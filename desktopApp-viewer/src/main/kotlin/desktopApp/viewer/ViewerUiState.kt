@@ -15,5 +15,8 @@ data class ViewerUiState(
     val totalCount: Int = 0,
     val currentEntry: ArchiveEntryRef? = null,
     val bitmap: ImageBitmap? = null,
-    val errorMessage: String? = null
+    /** The entry [bitmap] was read from. Differs from [currentEntry] while the next image loads. */
+    val displayedEntry: ArchiveEntryRef? = null,
+    val errorMessage: String? = null,
+    val saveMessage: String? = null
 )

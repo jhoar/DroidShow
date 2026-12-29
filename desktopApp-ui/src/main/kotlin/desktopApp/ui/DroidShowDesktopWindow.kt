@@ -36,6 +36,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
+import desktopApp.archive.fileName
 import desktopApp.policy.ViewerDisplayMode
 import desktopApp.viewer.DesktopViewerController
 import desktopApp.viewer.ViewerUiState
@@ -82,6 +83,16 @@ fun DroidShowDesktopWindow(
                         onClick = { controller.togglePlayback() }
                     ) {
                         Text(if (state.isPlaying) "Pause" else "Play")
+                    }
+                    Button(
+                        enabled = state.displayedEntry != null,
+                        onClick = {
+                            state.displayedEntry?.let { entry ->
+                                openSaveDialog(window, entry.fileName) { controller.saveImage(entry, it) }
+                            }
+                        }
+                    ) {
+                        Text("Save Image")
                     }
                     Button(onClick = { showSettings = true }) {
                         Text("Settings")
@@ -234,8 +245,9 @@ private fun buildStatusText(state: ViewerUiState): String {
         archiveName
     }
 
-    val error = state.errorMessage
-    return if (error.isNullOrBlank()) base else "$base • $error"
+    return listOfNotNull(base, state.errorMessage, state.saveMessage)
+        .filter { it.isNotBlank() }
+        .joinToString(" • ")
 }
 
 private fun displayNameForPath(path: String): String {
@@ -252,4 +264,18 @@ private fun openArchivePicker(window: androidx.compose.ui.awt.ComposeWindow, onS
 
     val selectedPath = picker.files.firstOrNull()?.toPath()?.toAbsolutePath()?.toString() ?: return
     onSelected(selectedPath)
+}
+
+private fun openSaveDialog(
+    window: androidx.compose.ui.awt.ComposeWindow,
+    fileName: String,
+    onSelected: (Path) -> Unit
+) {
+    // Asks before replacing an existing file.
+    val dialog = FileDialog(window, "Save Image", FileDialog.SAVE).apply {
+        file = fileName
+        isVisible = true
+    }
+
+    dialog.files.firstOrNull()?.let { onSelected(it.toPath()) }
 }

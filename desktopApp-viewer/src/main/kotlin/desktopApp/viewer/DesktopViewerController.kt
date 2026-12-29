@@ -1,6 +1,8 @@
 package desktopApp.viewer
 
+import desktopApp.archive.ArchiveEntryRef
 import desktopApp.policy.ViewerDisplayMode
+import java.nio.file.Path
 import kotlinx.coroutines.flow.StateFlow
 
 class DesktopViewerController(
@@ -27,6 +29,10 @@ class DesktopViewerController(
 
     fun setAutoplayOnLoad(enabled: Boolean) {
         viewModel.setAutoplayOnLoad(enabled)
+    }
+
+    fun saveImage(entry: ArchiveEntryRef, target: Path) {
+        viewModel.saveImage(entry, target)
     }
 
     fun advance() {

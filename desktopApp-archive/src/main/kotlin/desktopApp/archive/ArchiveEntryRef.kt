@@ -9,3 +9,8 @@ data class ArchiveEntryRef(
     val uncompressedSize: Long,
     val index: Int
 )
+
+/** Name to save the entry under: without folders and characters that some systems do not allow. */
+val ArchiveEntryRef.fileName: String
+    get() = entryPath.substringAfterLast('/').substringAfterLast('\\')
+        .replace(Regex("""[:*?"<>|\p{Cntrl}]"""), "_")

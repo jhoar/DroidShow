@@ -8,6 +8,9 @@ import desktopApp.archive.DesktopArchiveReaderFactory
 import desktopApp.policy.ViewerDisplayMode
 import desktopApp.policy.ViewerStatePolicy
 import desktopApp.policy.ViewerTraversal
+import java.io.IOException
+import java.nio.file.Files
+import java.nio.file.Path
 import java.util.concurrent.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -106,12 +109,34 @@ class ViewerViewModel(
         showEntry(nextIndex)
     }
 
+    /** Copies the image file as it is in the archive; the bitmap on screen may be scaled down. */
+    fun saveImage(entry: ArchiveEntryRef, target: Path) {
+        scope.launch {
+            val message = try {
+                withContext(Dispatchers.IO) {
+                    val archivePath = entry.archivePath.toString()
+                    // Not ensureActiveReader, which would replace the reader of a newer archive.
+                    val reader = activeReaderMutex.withLock { activeReader.takeIf { activeReaderPath == archivePath } }
+                        ?: throw IOException("Archive is no longer open")
+                    val content = reader.openEntryStream(entry).use { it.readBytes() }
+                    Files.write(target, content)
+                }
+                "Saved ${target.fileName}"
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+                "Unable to save ${target.fileName}"
+            }
+            updateState { it.copy(saveMessage = message) }
+        }
+    }
+
     fun close() {
         stopSlideshowLoop()
         cancelImageLoad()
         cancelArchiveLoad()
         closeActiveReader()
-        updateState { it.copy(bitmap = null) }
+        updateState { it.copy(bitmap = null, displayedEntry = null) }
     }
 
     private fun loadArchive(path: String, resetPosition: Boolean) {
@@ -175,7 +200,9 @@ class ViewerViewModel(
                 archivePath = path,
                 isLoading = path != null,
                 errorMessage = null,
+                saveMessage = null,
                 bitmap = null,
+                displayedEntry = null,
                 currentEntry = null,
                 currentIndex = 0,
                 totalCount = 0
@@ -195,6 +222,7 @@ class ViewerViewModel(
                 totalCount = 0,
                 currentEntry = null,
                 bitmap = null,
+                displayedEntry = null,
                 errorMessage = message
             )
         }
@@ -227,7 +255,8 @@ class ViewerViewModel(
                 currentIndex = index,
                 totalCount = imageEntries.size,
                 currentEntry = entry,
-                errorMessage = null
+                errorMessage = null,
+                saveMessage = null
             )
         }
         syncPersistenceFromState()
@@ -242,11 +271,11 @@ class ViewerViewModel(
                         decoded = imageDecoder.decode(stream, maxDimension = maxBitmapDimension)
                     }
                 }
-                publishImageResult(requestId, bitmap = decoded, errorMessage = null)
+                publishImageResult(requestId, entry, bitmap = decoded, errorMessage = null)
             } catch (e: CancellationException) {
                 throw e
             } catch (throwable: Throwable) {
-                publishImageResult(requestId, bitmap = null, errorMessage = errorMessageFor(throwable))
+                publishImageResult(requestId, entry, bitmap = null, errorMessage = errorMessageFor(throwable))
             } finally {
                 decoded?.let { if (_uiState.value.bitmap !== it) it.release() }
             }
@@ -255,10 +284,23 @@ class ViewerViewModel(
         return job
     }
 
-    private fun publishImageResult(requestId: Long, bitmap: ImageBitmap?, errorMessage: String?) {
+    private fun publishImageResult(
+        requestId: Long,
+        entry: ArchiveEntryRef,
+        bitmap: ImageBitmap?,
+        errorMessage: String?
+    ) {
         updateState { state ->
             // Checked here so that a newer request cannot slip in between the check and the update.
-            if (isImageLoadCurrent(requestId)) state.copy(bitmap = bitmap, errorMessage = errorMessage) else state
+            if (isImageLoadCurrent(requestId)) {
+                state.copy(
+                    bitmap = bitmap,
+                    displayedEntry = entry.takeIf { bitmap != null },
+                    errorMessage = errorMessage
+                )
+            } else {
+                state
+            }
         }
     }
 

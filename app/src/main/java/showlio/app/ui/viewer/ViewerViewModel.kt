@@ -11,16 +11,20 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import showlio.app.R
 import showlio.app.archive.ArchiveReaderFactory
+import java.io.IOException
 import java.io.InputStream
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -29,6 +33,7 @@ import kotlinx.coroutines.withContext
 import desktopApp.archive.ArchiveEntryRef
 import desktopApp.archive.ArchiveFailure
 import desktopApp.archive.ArchiveReader
+import desktopApp.archive.fileName
 import desktopApp.policy.ViewerDisplayMode
 import desktopApp.policy.ViewerStatePolicy
 import desktopApp.policy.ViewerTraversal
@@ -51,6 +56,11 @@ class ViewerViewModel(
     private var activeReaderUri: Uri? = null
     private var activeReader: ArchiveReader? = null
     private val activeReaderMutex = Mutex()
+    private val entriesBeingSaved = mutableSetOf<ArchiveEntryRef>()
+    private val messageChannel = Channel<String>(Channel.BUFFERED)
+
+    /** Short messages to show once. */
+    val messages: Flow<String> = messageChannel.receiveAsFlow()
 
     init {
         restoreSavedState()
@@ -124,6 +134,35 @@ class ViewerViewModel(
         if (isSlideshowSuspended == suspended) return
         isSlideshowSuspended = suspended
         restartSlideshowLoopIfNeeded()
+    }
+
+    /** Copies the image file as it is in the archive; the bitmap on screen may be scaled down. */
+    fun saveImage(index: Int) {
+        val archiveUri = _uiState.value.archiveUri ?: return
+        val entry = imageEntries.getOrNull(index) ?: return
+        if (!entriesBeingSaved.add(entry)) return
+
+        viewModelScope.launch {
+            val application = getApplication<Application>()
+            val message = try {
+                val savedName = withContext(Dispatchers.IO) {
+                    // Not ensureActiveReader, which would replace the reader of a newer archive.
+                    val reader = activeReaderMutex.withLock { activeReader.takeIf { activeReaderUri == archiveUri } }
+                        ?: throw IOException("Archive is no longer open")
+                    val content = reader.openEntryStream(entry).use { it.readBytes() }
+                    ImageExporter(application).export(entry.fileName, content)
+                }
+                application.getString(R.string.image_saved, savedName)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (throwable: Throwable) {
+                Log.w(LOG_TAG, "Unable to save archive entry at index $index", throwable)
+                application.getString(R.string.error_save_image)
+            } finally {
+                entriesBeingSaved -= entry
+            }
+            messageChannel.send(message)
+        }
     }
 
     private fun loadArchive(uri: Uri, resetPosition: Boolean) {
