@@ -10,6 +10,8 @@ object ViewerIndexSelector {
 
     fun nextSequentialIndex(currentIndex: Int, totalCount: Int): Int = (currentIndex + 1) % totalCount
 
+    fun previousSequentialIndex(currentIndex: Int, totalCount: Int): Int = (currentIndex + totalCount - 1) % totalCount
+
     fun rebuildRandomTraversalState(
         totalCount: Int,
         currentIndex: Int,
@@ -53,14 +55,6 @@ object ViewerIndexSelector {
 
         return traversalState
     }
-
-    fun shouldRebuildRandomOrder(currentOrderPosition: Int, lastOrderPosition: Int): Boolean =
-        currentOrderPosition < 0 || currentOrderPosition >= lastOrderPosition
-
-    fun nextRandomOrderPosition(currentOrderPosition: Int): Int = currentOrderPosition + 1
-
-    fun resolveRandomImageIndex(order: IntArray, nextOrderPosition: Int, currentIndex: Int): Int =
-        order.getOrElse(nextOrderPosition) { currentIndex }
 
     private fun isRandomTraversalStateValid(
         traversalState: RandomTraversalState,

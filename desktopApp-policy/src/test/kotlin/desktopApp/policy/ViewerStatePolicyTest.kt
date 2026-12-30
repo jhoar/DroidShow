@@ -107,6 +107,14 @@ class ViewerStatePolicyTest {
     }
 
     @Test
+    fun `canStep only while paused with several images`() {
+        assertTrue(ViewerStatePolicy.canStep(totalCount = 2, isLoading = false, isPlaying = false))
+        assertFalse(ViewerStatePolicy.canStep(totalCount = 2, isLoading = false, isPlaying = true))
+        assertFalse(ViewerStatePolicy.canStep(totalCount = 2, isLoading = true, isPlaying = false))
+        assertFalse(ViewerStatePolicy.canStep(totalCount = 1, isLoading = false, isPlaying = false))
+    }
+
+    @Test
     fun `clampIndex keeps index within entry bounds`() {
         assertEquals(0, ViewerStatePolicy.clampIndex(index = -3, lastIndex = 5))
         assertEquals(3, ViewerStatePolicy.clampIndex(index = 3, lastIndex = 5))

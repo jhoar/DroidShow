@@ -149,6 +149,14 @@ class MainActivity : AppCompatActivity() {
             viewerViewModel.togglePlayback()
         }
 
+        binding.previousButton.setOnClickListener {
+            viewerViewModel.showPreviousImage()
+        }
+
+        binding.nextButton.setOnClickListener {
+            viewerViewModel.showNextImage()
+        }
+
         binding.saveImageButton.setOnClickListener {
             saveCurrentImage()
         }
@@ -201,6 +209,7 @@ class MainActivity : AppCompatActivity() {
         binding.openedUriText.text = buildPositionText(state)
         renderLoading(state)
         renderPlaybackButton(state)
+        renderStepButtons(state)
         binding.imageView.setImageBitmap(state.bitmap)
         binding.saveImageButton.isVisible = state.bitmap != null
         binding.root.keepScreenOn = state.isPlaying
@@ -230,6 +239,18 @@ class MainActivity : AppCompatActivity() {
             ContextCompat.getDrawable(this@MainActivity, buttonState.iconResId)
         )
         binding.slideshowButton.contentDescription = getString(buttonState.contentDescriptionResId)
+    }
+
+    private fun renderStepButtons(state: ViewerUiState) {
+        val canStep = ViewerStatePolicy.canStep(state.totalCount, state.isLoading, state.isPlaying)
+        for ((button, isEnabled) in listOf(
+            binding.previousButton to (canStep && state.canGoBack),
+            binding.nextButton to canStep
+        )) {
+            button.isEnabled = isEnabled
+            // The icons look the same when disabled.
+            button.alpha = if (isEnabled) 1f else DISABLED_ALPHA
+        }
     }
 
     private fun renderLoading(state: ViewerUiState) {
@@ -355,6 +376,7 @@ class MainActivity : AppCompatActivity() {
 
     companion object {
         private const val DEFAULT_SLIDESHOW_INTERVAL_SECONDS = 3
+        private const val DISABLED_ALPHA = 0.3f
         private const val KEY_PENDING_ARCHIVE_URI = "pending_archive_uri"
         private const val KEY_PENDING_IMAGE_INDEX = "pending_image_index"
         private const val ARCHIVE_NAME_MAX_LENGTH = 40

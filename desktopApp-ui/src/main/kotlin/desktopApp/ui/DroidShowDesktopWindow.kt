@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
 import desktopApp.archive.fileName
 import desktopApp.policy.ViewerDisplayMode
+import desktopApp.policy.ViewerStatePolicy
 import desktopApp.viewer.DesktopViewerController
 import desktopApp.viewer.ViewerUiState
 import java.awt.FileDialog
@@ -78,11 +79,18 @@ fun DroidShowDesktopWindow(
                     Button(onClick = { openArchivePicker(window) { controller.loadArchive(it) } }) {
                         Text("Open Archive")
                     }
+                    val canStep = ViewerStatePolicy.canStep(state.totalCount, state.isLoading, state.isPlaying)
+                    Button(enabled = canStep && state.canGoBack, onClick = { controller.showPreviousImage() }) {
+                        Text("Back")
+                    }
                     Button(
                         enabled = canControlPlayback(state),
                         onClick = { controller.togglePlayback() }
                     ) {
                         Text(if (state.isPlaying) "Pause" else "Play")
+                    }
+                    Button(enabled = canStep, onClick = { controller.showNextImage() }) {
+                        Text("Forward")
                     }
                     Button(
                         enabled = state.displayedEntry != null,

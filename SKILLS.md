@@ -72,9 +72,9 @@ This file captures practical knowledge learned while building and maintaining Dr
 - **Natural sorting**:
   - Use comparator logic that compares numeric path segments by magnitude (not plain lexicographic order), preserving comic/page sequencing (e.g., `2` before `10`).
 - **Random mode correctness**:
-  - Build an order permutation and inverse position map.
-  - Keep current item anchored when switching modes by repositioning current index in traversal.
-  - Rebuild traversal state when shape invariants break.
+  - `ViewerTraversal` shows every image once per round and remembers all rounds, so going back and forward repeats the same images.
+  - The whole sequence follows from a seed. Only the seed, the first image and the position are saved, so it also survives a restart.
+  - The position moves only when an image is really shown; one whose loading was interrupted is returned again.
 
 ## 6) Slideshow engine skills
 - **Loop behavior**:
@@ -83,6 +83,8 @@ This file captures practical knowledge learned while building and maintaining Dr
 - **Mode-specific navigation**:
   - Sequential: wraparound modulo count.
   - Random: cycle through shuffled order; rebuild between rounds.
+- **Single steps**:
+  - Back and forward work only while paused (`ViewerStatePolicy.canStep`). Back is not available at the start of a random sequence.
 - **Playback safety**:
   - Stop loop when no entries exist or when changing archive during playback.
   - Suspend the loop while the activity is stopped, and keep the screen on only while playing.

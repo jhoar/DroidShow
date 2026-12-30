@@ -73,25 +73,51 @@ class ViewerViewModelTest {
     }
 
     @Test
-    fun randomTraversalRebuildsAtCycleBoundaryAndKeepsPermutation() = runBlocking {
-        val vm = createViewModel(random = sequenceRng(0, 1, 2, 3, 0, 1, 2, 3, 0))
+    fun backAndForwardRepeatTheRandomSequenceAlsoAfterARestart() = runBlocking {
+        val persistence = InMemoryPersistence()
+        val vm = createViewModel(persistence = persistence)
         vm.loadArchiveIfNeeded("/tmp/a.cbz")
         vm.awaitImage()
         vm.setDisplayMode(ViewerDisplayMode.RANDOM)
+        assertFalse(vm.uiState.value.canGoBack)
 
-        val seen = linkedSetOf(vm.uiState.value.currentIndex)
-        repeat(vm.uiState.value.totalCount - 1) {
-            vm.advanceOnce()
-            seen += vm.uiState.value.currentIndex
+        val shown = mutableListOf(vm.uiState.value.currentIndex)
+        repeat(9) {
+            vm.showNextImage()
+            shown += vm.uiState.value.currentIndex
         }
-        assertEquals(vm.uiState.value.totalCount, seen.size)
+        assertEquals((0..3).toList(), shown.take(4).sorted())
+        repeat(3) { vm.showPreviousImage() }
+        assertEquals(shown[6], vm.uiState.value.currentIndex)
+        vm.close()
 
-        val firstCycleLast = vm.uiState.value.currentIndex
-        vm.advanceOnce()
-        val nextCycleFirst = vm.uiState.value.currentIndex
+        val restarted = createViewModel(persistence = persistence)
+        restarted.awaitImage()
+        assertEquals(shown[6], restarted.uiState.value.currentIndex)
+        restarted.showNextImage()
+        assertEquals(shown[7], restarted.uiState.value.currentIndex)
+        for (index in shown.take(7).reversed()) {
+            restarted.showPreviousImage()
+            assertEquals(index, restarted.uiState.value.currentIndex)
+        }
+        assertFalse(restarted.uiState.value.canGoBack)
+        restarted.close()
+    }
 
-        assertTrue(nextCycleFirst in 0 until vm.uiState.value.totalCount)
-        assertTrue(firstCycleLast in 0 until vm.uiState.value.totalCount)
+    @Test
+    fun backAndForwardDoNothingWhilePlaying() = runBlocking {
+        val vm = createViewModel()
+        vm.loadArchiveIfNeeded("/tmp/a.cbz")
+        vm.awaitImage()
+        vm.togglePlayback()
+
+        vm.showNextImage()
+        vm.showPreviousImage()
+        assertEquals(0, vm.uiState.value.currentIndex)
+
+        vm.togglePlayback()
+        vm.showPreviousImage()
+        assertEquals(3, vm.uiState.value.currentIndex)
         vm.close()
     }
 
@@ -139,7 +165,7 @@ class ViewerViewModelTest {
         vm.loadArchiveIfNeeded("/tmp/a.cbz")
         vm.awaitImage()
 
-        vm.advanceOnce()
+        vm.showNextImage()
         val failed = vm.awaitState { it.errorMessage != null }
 
         assertNull(failed.bitmap)
@@ -153,7 +179,7 @@ class ViewerViewModelTest {
         vm.setSlideshowIntervalSeconds(1)
         vm.loadArchiveIfNeeded("/tmp/a.cbz")
         vm.awaitImage()
-        vm.advanceOnce()
+        vm.showNextImage()
         vm.awaitState { it.errorMessage != null }
 
         vm.togglePlayback()
@@ -191,7 +217,7 @@ class ViewerViewModelTest {
 
         vm.loadArchiveIfNeeded("/tmp/a.cbz")
         withTimeout(TIMEOUT_MS) { decoder.firstDecodeStarted.await() }
-        vm.advanceOnce()
+        vm.showNextImage()
         vm.awaitImage()
         // The first decode cannot be interrupted; let it finish and check it is discarded.
         withTimeout(TIMEOUT_MS) { decoder.firstDecodeFinished.await() }
@@ -211,7 +237,7 @@ class ViewerViewModelTest {
         val first = checkNotNull(vm.awaitImage().bitmap)
         val imageOnScreen = checkNotNull(first.toSkiaImage())
 
-        vm.advanceOnce()
+        vm.showNextImage()
         val second = checkNotNull(vm.awaitState { it.bitmap !== first }.bitmap)
 
         awaitReleased(first)
@@ -233,7 +259,7 @@ class ViewerViewModelTest {
         vm.awaitImage()
 
         // The next image is loading, but the first one is still on screen.
-        vm.advanceOnce()
+        vm.showNextImage()
         val state = vm.uiState.value
         assertEquals(1, state.currentIndex)
         vm.saveImage(state.displayedEntry!!, target)
@@ -253,7 +279,7 @@ class ViewerViewModelTest {
         vm.saveImage(entry, Files.createTempDirectory("save").resolve("missing/saved.jpg"))
         vm.awaitState { it.saveMessage == "Unable to save saved.jpg" }
 
-        vm.advanceOnce()
+        vm.showNextImage()
         assertNull(vm.uiState.value.saveMessage)
         vm.close()
     }
@@ -270,15 +296,13 @@ class ViewerViewModelTest {
     private fun createViewModel(
         persistence: ViewerPersistence = InMemoryPersistence(),
         readerFactory: (String) -> ArchiveReader = { FakeReader(entriesFor(it)) },
-        decoder: ArchiveImageDecoder = RecordingDecoder(),
-        random: (Int) -> Int = { 0 }
+        decoder: ArchiveImageDecoder = RecordingDecoder()
     ): ViewerViewModel {
         return ViewerViewModel(
             persistence = persistence,
             readerFactory = readerFactory,
             imageDecoder = decoder,
-            scope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
-            randomInt = random
+            scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         )
     }
 
@@ -289,14 +313,6 @@ class ViewerViewModelTest {
     }
 
     private fun delayMsFor(path: String): Long = if (path.contains("slow")) 150L else 0L
-
-    private fun sequenceRng(vararg values: Int): (Int) -> Int {
-        val sequence = values.iterator()
-        return { bound ->
-            val next = if (sequence.hasNext()) sequence.nextInt() else 0
-            next % bound
-        }
-    }
 
     private class InMemoryPersistence(
         initial: ViewerPersistedState? = null

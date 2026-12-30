@@ -51,6 +51,8 @@ class ViewerViewModel(
     private var imageEntries: List<ArchiveEntryRef> = emptyList()
     private var slideshowJob: Job? = null
     private var isSlideshowSuspended = false
+    private var stepJob: Job? = null
+    private var stepTargetIndex: Int? = null
     private var archiveLoadJob: Job? = null
     private var loadingUri: Uri? = null
     private var activeReaderUri: Uri? = null
@@ -99,6 +101,30 @@ class ViewerViewModel(
         setPlaying(playing = shouldPlay)
     }
 
+    /** Shows the next image. Only while the slideshow is paused. */
+    fun showNextImage() = step { index, state ->
+        traversal.nextIndex(index, imageEntries.size, state.displayMode)
+    }
+
+    /** Shows the image before the current one, in random order the one shown before it. */
+    fun showPreviousImage() = step { index, state ->
+        traversal.previousIndex(index, imageEntries.size, state.displayMode)
+    }
+
+    private fun step(targetIndex: (currentIndex: Int, state: ViewerUiState) -> Int?) {
+        val state = _uiState.value
+        if (!ViewerStatePolicy.canStep(imageEntries.size, state.isLoading, state.isPlaying)) return
+
+        // Continue from an image that is still loading, so that quick taps are not lost.
+        val target = targetIndex(stepTargetIndex ?: state.currentIndex, state) ?: return
+        stepJob?.cancel()
+        stepTargetIndex = target
+        stepJob = viewModelScope.launch {
+            showEntry(target)
+            stepTargetIndex = null
+        }
+    }
+
     fun setSlideshowIntervalSeconds(seconds: Int) {
         val clampedSeconds = ViewerStatePolicy.clampIntervalSeconds(seconds)
         val intervalMs = clampedSeconds * 1_000L
@@ -111,10 +137,14 @@ class ViewerViewModel(
     fun setDisplayMode(displayMode: ViewerDisplayMode) {
         if (_uiState.value.displayMode == displayMode) return
 
-        _uiState.value = _uiState.value.copy(displayMode = displayMode)
-        savedStateHandle[KEY_DISPLAY_MODE] = displayMode.name
-        settingsStore.save(_uiState.value)
         traversal.reset()
+        _uiState.value = _uiState.value.copy(
+            displayMode = displayMode,
+            canGoBack = traversal.canGoBack(_uiState.value.currentIndex, imageEntries.size, displayMode)
+        )
+        savedStateHandle[KEY_DISPLAY_MODE] = displayMode.name
+        savedStateHandle[KEY_RANDOM_SEQUENCE] = traversal.save()
+        settingsStore.save(_uiState.value)
         restartSlideshowLoopIfNeeded()
     }
 
@@ -166,10 +196,13 @@ class ViewerViewModel(
     }
 
     private fun loadArchive(uri: Uri, resetPosition: Boolean) {
-        // Cancelling both jobs guarantees nothing from the previous archive can reach uiState:
+        // Cancelling all jobs guarantees nothing from the previous archive can reach uiState:
         // they run on the main thread and cannot resume from withContext once cancelled.
         archiveLoadJob?.cancel()
+        stepJob?.cancel()
+        stepTargetIndex = null
         stopSlideshowLoop()
+        if (resetPosition) traversal.reset()
         imageEntries = emptyList()
         loadingUri = uri
 
@@ -208,7 +241,6 @@ class ViewerViewModel(
                 index = initialIndex,
                 lastIndex = entries.lastIndex
             )
-            traversal.reset()
             showEntry(restoredIndex)
             if (_uiState.value.autoplayOnLoad && !_uiState.value.isPlaying) {
                 setPlaying(playing = true, restartLoop = false)
@@ -288,10 +320,12 @@ class ViewerViewModel(
             isLoading = false,
             currentIndex = index,
             totalCount = imageEntries.size,
+            canGoBack = traversal.canGoBack(index, imageEntries.size, _uiState.value.displayMode),
             bitmap = bitmap,
             errorMessage = if (bitmap == null) getApplication<Application>().getString(errorMessageId) else null
         )
         savedStateHandle[KEY_CURRENT_INDEX] = index
+        savedStateHandle[KEY_RANDOM_SEQUENCE] = traversal.save()
     }
 
     private fun decodeBitmap(stream: InputStream): Bitmap? {
@@ -350,6 +384,7 @@ class ViewerViewModel(
         }
 
         slideshowJob = viewModelScope.launch {
+            stepJob?.join()
             while (_uiState.value.isPlaying && imageEntries.isNotEmpty()) {
                 delay(_uiState.value.slideshowIntervalMs)
                 if (!_uiState.value.isPlaying || imageEntries.isEmpty()) break
@@ -397,6 +432,7 @@ class ViewerViewModel(
         }
 
         val restoredUri = Uri.parse(uriString)
+        traversal.restore(savedStateHandle.get<String>(KEY_RANDOM_SEQUENCE))
         _uiState.value = _uiState.value.copy(
             archiveUri = restoredUri,
             isLoading = true,
@@ -416,6 +452,7 @@ class ViewerViewModel(
         private const val KEY_IS_PLAYING = "is_playing"
         private const val KEY_SLIDESHOW_INTERVAL_MS = "slideshow_interval_ms"
         private const val KEY_DISPLAY_MODE = "display_mode"
+        private const val KEY_RANDOM_SEQUENCE = "random_sequence"
         private const val KEY_AUTOPLAY_ON_LOAD = "autoplay_on_load"
     }
 

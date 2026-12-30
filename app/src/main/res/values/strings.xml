@@ -4,6 +4,8 @@
     <string name="open_archive">Open archive</string>
     <string name="start_slideshow">Start slideshow</string>
     <string name="pause_slideshow">Pause slideshow</string>
+    <string name="previous_image">Previous image</string>
+    <string name="next_image">Next image</string>
     <string name="save_image">Save image</string>
     <string name="image_saved">Saved to Download/Showlio: %1$s</string>
     <string name="open_settings">Open settings</string>

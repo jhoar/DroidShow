@@ -35,8 +35,12 @@ class DesktopViewerController(
         viewModel.saveImage(entry, target)
     }
 
-    fun advance() {
-        viewModel.advanceOnce()
+    fun showNextImage() {
+        viewModel.showNextImage()
+    }
+
+    fun showPreviousImage() {
+        viewModel.showPreviousImage()
     }
 
     fun close() {
