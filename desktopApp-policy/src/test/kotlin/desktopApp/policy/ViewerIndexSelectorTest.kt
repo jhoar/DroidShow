@@ -15,22 +15,9 @@ class ViewerIndexSelectorTest {
     }
 
     @Test
-    fun shouldRebuildRandomOrder_whenCurrentMissingOrAtEnd() {
-        assertTrue(ViewerIndexSelector.shouldRebuildRandomOrder(currentOrderPosition = -1, lastOrderPosition = 2))
-        assertTrue(ViewerIndexSelector.shouldRebuildRandomOrder(currentOrderPosition = 2, lastOrderPosition = 2))
-        assertFalse(ViewerIndexSelector.shouldRebuildRandomOrder(currentOrderPosition = 1, lastOrderPosition = 2))
-    }
-
-    @Test
-    fun resolveRandomImageIndex_usesCurrentIndexWhenOrderIsEmpty() {
-        assertEquals(
-            4,
-            ViewerIndexSelector.resolveRandomImageIndex(
-                order = intArrayOf(),
-                nextOrderPosition = 0,
-                currentIndex = 4
-            )
-        )
+    fun previousSequentialIndex_wrapsToTheEnd() {
+        assertEquals(2, ViewerIndexSelector.previousSequentialIndex(currentIndex = 0, totalCount = 3))
+        assertEquals(1, ViewerIndexSelector.previousSequentialIndex(currentIndex = 2, totalCount = 3))
     }
 
     @Test
@@ -69,33 +56,6 @@ class ViewerIndexSelectorTest {
             )
             assertValidTraversalState(traversalState, totalCount = 32)
         }
-    }
-
-    @Test
-    fun randomTraversal_usesDirectPositionAdvancementForLargeSyntheticCounts() {
-        val totalCount = 100_000
-        val random = Random(11)
-        val traversalState = ViewerIndexSelector.rebuildRandomTraversalState(
-            totalCount = totalCount,
-            currentIndex = 42_000,
-            randomInt = random::nextInt
-        )
-
-        var currentOrderPosition = traversalState.currentOrderPosition
-        var visitedCount = 1
-        while (!ViewerIndexSelector.shouldRebuildRandomOrder(currentOrderPosition, traversalState.order.lastIndex)) {
-            currentOrderPosition = ViewerIndexSelector.nextRandomOrderPosition(currentOrderPosition)
-            val nextImage = ViewerIndexSelector.resolveRandomImageIndex(
-                order = traversalState.order,
-                nextOrderPosition = currentOrderPosition,
-                currentIndex = -1
-            )
-            assertEquals(currentOrderPosition, traversalState.positionByImageIndex[nextImage])
-            visitedCount++
-        }
-
-        assertEquals(totalCount, visitedCount)
-        assertValidTraversalState(traversalState, totalCount)
     }
 
     private fun assertValidTraversalState(

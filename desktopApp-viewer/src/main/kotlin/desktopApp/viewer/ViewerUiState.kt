@@ -13,6 +13,8 @@ data class ViewerUiState(
     val displayMode: ViewerDisplayMode = ViewerDisplayMode.SEQUENTIAL,
     val currentIndex: Int = 0,
     val totalCount: Int = 0,
+    /** False at the start of a random sequence. */
+    val canGoBack: Boolean = false,
     val currentEntry: ArchiveEntryRef? = null,
     val bitmap: ImageBitmap? = null,
     /** The entry [bitmap] was read from. Differs from [currentEntry] while the next image loads. */

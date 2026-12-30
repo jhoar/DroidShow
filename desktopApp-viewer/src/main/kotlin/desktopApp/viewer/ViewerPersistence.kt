@@ -9,7 +9,8 @@ data class ViewerPersistedState(
     val isPlaying: Boolean,
     val autoplayOnLoad: Boolean,
     val slideshowIntervalMs: Long,
-    val displayMode: ViewerDisplayMode
+    val displayMode: ViewerDisplayMode,
+    val randomSequence: String? = null
 )
 
 interface ViewerPersistence {
@@ -41,7 +42,8 @@ class PreferencesViewerPersistence(
             isPlaying = platform.persistedPlaybackState(isPlaying),
             autoplayOnLoad = autoplayOnLoad,
             slideshowIntervalMs = slideshowIntervalMs,
-            displayMode = displayMode
+            displayMode = displayMode,
+            randomSequence = preferences.get(KEY_RANDOM_SEQUENCE, null)
         )
     }
 
@@ -58,6 +60,11 @@ class PreferencesViewerPersistence(
         preferences.putBoolean(KEY_AUTOPLAY_ON_LOAD, state.autoplayOnLoad)
         preferences.putLong(KEY_SLIDESHOW_INTERVAL_MS, state.slideshowIntervalMs)
         preferences.put(KEY_DISPLAY_MODE, state.displayMode.name)
+        if (state.randomSequence == null) {
+            preferences.remove(KEY_RANDOM_SEQUENCE)
+        } else {
+            preferences.put(KEY_RANDOM_SEQUENCE, state.randomSequence)
+        }
     }
 
     interface DesktopPlatform {
@@ -93,6 +100,7 @@ class PreferencesViewerPersistence(
         const val KEY_AUTOPLAY_ON_LOAD = "autoplay_on_load"
         const val KEY_SLIDESHOW_INTERVAL_MS = "slideshow_interval_ms"
         const val KEY_DISPLAY_MODE = "display_mode"
+        const val KEY_RANDOM_SEQUENCE = "random_sequence"
         const val DEFAULT_SLIDESHOW_INTERVAL_MS = 3_000L
     }
 }

@@ -76,14 +76,41 @@
         android:id="@+id/slideshowButton"
         android:layout_width="40dp"
         android:layout_height="40dp"
-        android:layout_margin="8dp"
+        android:layout_marginEnd="8dp"
         android:background="?attr/selectableItemBackgroundBorderless"
         android:contentDescription="@string/start_slideshow"
         android:enabled="false"
         android:padding="8dp"
+        app:layout_constraintEnd_toStartOf="@id/nextButton"
+        app:layout_constraintTop_toTopOf="@id/nextButton"
+        app:srcCompat="@android:drawable/ic_media_play" />
+
+    <androidx.appcompat.widget.AppCompatImageButton
+        android:id="@+id/nextButton"
+        android:layout_width="40dp"
+        android:layout_height="40dp"
+        android:layout_marginTop="8dp"
+        android:layout_marginEnd="8dp"
+        android:background="?attr/selectableItemBackgroundBorderless"
+        android:contentDescription="@string/next_image"
+        android:enabled="false"
+        android:padding="8dp"
         app:layout_constraintEnd_toEndOf="@id/imageView"
         app:layout_constraintTop_toTopOf="@id/imageView"
-        app:srcCompat="@android:drawable/ic_media_play" />
+        app:srcCompat="@android:drawable/ic_media_next" />
+
+    <androidx.appcompat.widget.AppCompatImageButton
+        android:id="@+id/previousButton"
+        android:layout_width="40dp"
+        android:layout_height="40dp"
+        android:layout_marginEnd="8dp"
+        android:background="?attr/selectableItemBackgroundBorderless"
+        android:contentDescription="@string/previous_image"
+        android:enabled="false"
+        android:padding="8dp"
+        app:layout_constraintEnd_toStartOf="@id/slideshowButton"
+        app:layout_constraintTop_toTopOf="@id/nextButton"
+        app:srcCompat="@android:drawable/ic_media_previous" />
 
     <androidx.appcompat.widget.AppCompatImageButton
         android:id="@+id/saveImageButton"
@@ -94,8 +121,8 @@
         android:contentDescription="@string/save_image"
         android:padding="8dp"
         android:visibility="gone"
-        app:layout_constraintEnd_toStartOf="@id/slideshowButton"
-        app:layout_constraintTop_toTopOf="@id/slideshowButton"
+        app:layout_constraintEnd_toStartOf="@id/previousButton"
+        app:layout_constraintTop_toTopOf="@id/nextButton"
         app:srcCompat="@android:drawable/ic_menu_save" />
 
 </androidx.constraintlayout.widget.ConstraintLayout>

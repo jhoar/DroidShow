@@ -123,6 +123,88 @@ class ViewerSlideshowTest {
         awaitUntil { !root.keepScreenOn }
     }
 
+    @Test
+    fun `back and forward repeat the random sequence, also in a new process`() {
+        val savedState = SavedStateHandle()
+        val viewModel = ViewerViewModel(application, savedState)
+        viewModel.setDisplayMode(ViewerDisplayMode.RANDOM)
+        viewModel.loadArchiveIfNeeded(archive(imageCount = 4))
+        awaitUntil { viewModel.uiState.value.bitmap != null }
+        assertFalse(viewModel.uiState.value.canGoBack)
+
+        val shown = mutableListOf(0)
+        repeat(9) { shown += viewModel.step { showNextImage() } }
+        assertEquals((0..3).toList(), shown.take(4).sorted())
+        repeat(3) { viewModel.step { showPreviousImage() } }
+        assertEquals(shown[6], viewModel.uiState.value.currentIndex)
+
+        val restored = ViewerViewModel(application, savedState)
+        awaitUntil { restored.uiState.value.bitmap != null }
+        assertEquals(shown[7], restored.step { showNextImage() })
+        for (index in shown.take(7).reversed()) assertEquals(index, restored.step { showPreviousImage() })
+        assertFalse(restored.uiState.value.canGoBack)
+    }
+
+    @Test
+    fun `quick taps are all counted`() {
+        val viewModel = ViewerViewModel(application, SavedStateHandle())
+        viewModel.loadArchiveIfNeeded(archive(imageCount = 9))
+        awaitUntil { viewModel.uiState.value.bitmap != null }
+
+        repeat(5) { viewModel.showNextImage() }
+        repeat(2) { viewModel.showPreviousImage() }
+
+        awaitUntil { viewModel.uiState.value.currentIndex == 3 }
+    }
+
+    @Test
+    fun `slideshow continues after an image that is still loading when it starts`() {
+        val viewModel = ViewerViewModel(application, SavedStateHandle())
+        viewModel.setSlideshowIntervalSeconds(1)
+        viewModel.loadArchiveIfNeeded(archive(imageCount = 9))
+        awaitUntil { viewModel.uiState.value.bitmap != null }
+
+        repeat(3) { viewModel.showNextImage() }
+        viewModel.togglePlayback()
+        awaitUntil { viewModel.uiState.value.currentIndex == 3 }
+        advanceTime(seconds = 1)
+        awaitUntil { viewModel.uiState.value.currentIndex == 4 }
+        viewModel.togglePlayback()
+    }
+
+    @Test
+    fun `back and forward buttons are active only while paused`() {
+        val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        val viewModel = ViewModelProvider(activity)[ViewerViewModel::class.java]
+        val back = activity.findViewById<View>(R.id.previousButton)
+        val forward = activity.findViewById<View>(R.id.nextButton)
+        assertFalse(back.isEnabled || forward.isEnabled)
+
+        viewModel.loadArchiveIfNeeded(archive(imageCount = 3))
+        awaitUntil { back.isEnabled && forward.isEnabled }
+        forward.performClick()
+        awaitUntil { viewModel.uiState.value.currentIndex == 1 }
+        back.performClick()
+        awaitUntil { viewModel.uiState.value.currentIndex == 0 }
+
+        viewModel.togglePlayback()
+        awaitUntil { !back.isEnabled && !forward.isEnabled }
+        viewModel.togglePlayback()
+        awaitUntil { back.isEnabled && forward.isEnabled }
+
+        // Nothing has been shown before the first image of a random sequence.
+        viewModel.setDisplayMode(ViewerDisplayMode.RANDOM)
+        awaitUntil { !back.isEnabled && forward.isEnabled }
+    }
+
+    /** Neighbours always differ, so a finished step always changes the index. */
+    private fun ViewerViewModel.step(action: ViewerViewModel.() -> Unit): Int {
+        val before = uiState.value.currentIndex
+        action()
+        awaitUntil { uiState.value.currentIndex != before }
+        return uiState.value.currentIndex
+    }
+
     private fun playingViewModel(imageCount: Int): ViewerViewModel {
         val viewModel = ViewerViewModel(application, SavedStateHandle())
         viewModel.setSlideshowIntervalSeconds(1)

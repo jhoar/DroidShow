@@ -31,14 +31,14 @@ class ViewerViewModel(
     private val readerFactory: (String) -> ArchiveReader = DesktopArchiveReaderFactory::create,
     private val imageDecoder: ArchiveImageDecoder = DefaultArchiveImageDecoder(),
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
-    randomInt: (Int) -> Int = Random.Default::nextInt,
+    randomSeed: () -> Int = { Random.nextInt() },
     private val maxBitmapDimension: Int = DEFAULT_MAX_BITMAP_DIMENSION
 ) {
 
     private val _uiState = MutableStateFlow(ViewerUiState())
     val uiState: StateFlow<ViewerUiState> = _uiState.asStateFlow()
 
-    private val traversal = ViewerTraversal(randomInt)
+    private val traversal = ViewerTraversal(randomSeed)
     private var imageEntries: List<ArchiveEntryRef> = emptyList()
     private var slideshowJob: Job? = null
     private var loadingPath: String? = null
@@ -91,8 +91,9 @@ class ViewerViewModel(
     fun setDisplayMode(displayMode: ViewerDisplayMode) {
         if (_uiState.value.displayMode == displayMode) return
 
-        updateState { it.copy(displayMode = displayMode) }
         traversal.reset()
+        val canGoBack = traversal.canGoBack(_uiState.value.currentIndex, imageEntries.size, displayMode)
+        updateState { it.copy(displayMode = displayMode, canGoBack = canGoBack) }
         syncPersistenceFromState()
         restartSlideshowLoopIfNeeded()
     }
@@ -103,10 +104,21 @@ class ViewerViewModel(
         syncPersistenceFromState()
     }
 
-    fun advanceOnce() {
-        if (imageEntries.isEmpty()) return
-        val nextIndex = nextIndex()
-        showEntry(nextIndex)
+    /** Shows the next image. Only while the slideshow is paused. */
+    fun showNextImage() {
+        if (canStep()) showEntry(nextIndex())
+    }
+
+    /** Shows the image before the current one, in random order the one shown before it. */
+    fun showPreviousImage() {
+        if (!canStep()) return
+        val state = _uiState.value
+        traversal.previousIndex(state.currentIndex, imageEntries.size, state.displayMode)?.let(::showEntry)
+    }
+
+    private fun canStep(): Boolean {
+        val state = _uiState.value
+        return ViewerStatePolicy.canStep(imageEntries.size, state.isLoading, state.isPlaying)
     }
 
     /** Copies the image file as it is in the archive; the bitmap on screen may be scaled down. */
@@ -171,7 +183,7 @@ class ViewerViewModel(
                 }
 
                 val restoredIndex = ViewerStatePolicy.clampIndex(_uiState.value.currentIndex, entries.lastIndex)
-                traversal.reset()
+                if (resetPosition) traversal.reset()
                 showEntry(restoredIndex)
                 if (_uiState.value.autoplayOnLoad && !_uiState.value.isPlaying) {
                     setPlaying(playing = true, restartLoop = false)
@@ -238,7 +250,8 @@ class ViewerViewModel(
                 isPlaying = state.isPlaying,
                 autoplayOnLoad = state.autoplayOnLoad,
                 slideshowIntervalMs = state.slideshowIntervalMs,
-                displayMode = state.displayMode
+                displayMode = state.displayMode,
+                randomSequence = traversal.save()
             )
         )
     }
@@ -249,11 +262,13 @@ class ViewerViewModel(
         val entry = imageEntries[index]
         cancelImageLoad()
         val requestId = nextImageLoadRequestId()
+        val canGoBack = traversal.canGoBack(index, imageEntries.size, _uiState.value.displayMode)
         updateState {
             it.copy(
                 isLoading = false,
                 currentIndex = index,
                 totalCount = imageEntries.size,
+                canGoBack = canGoBack,
                 currentEntry = entry,
                 errorMessage = null,
                 saveMessage = null
@@ -413,6 +428,7 @@ class ViewerViewModel(
         }
 
         if (!restored.archivePath.isNullOrBlank()) {
+            traversal.restore(restored.randomSequence)
             loadArchive(restored.archivePath, resetPosition = false)
         }
     }

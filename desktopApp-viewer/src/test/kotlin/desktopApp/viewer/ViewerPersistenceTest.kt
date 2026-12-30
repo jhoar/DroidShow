@@ -58,12 +58,14 @@ class ViewerPersistenceTest {
                 isPlaying = true,
                 autoplayOnLoad = true,
                 slideshowIntervalMs = 4_000L,
-                displayMode = ViewerDisplayMode.SEQUENTIAL
+                displayMode = ViewerDisplayMode.SEQUENTIAL,
+                randomSequence = "1,2,3"
             )
         )
 
         val restored = persistence.load()
         assertEquals("/tmp/sample.cbz", restored?.archivePath)
+        assertEquals("1,2,3", restored?.randomSequence)
         assertEquals(true, restored?.isPlaying)
         assertEquals(true, restored?.autoplayOnLoad)
 
